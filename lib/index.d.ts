@@ -9,7 +9,7 @@ export type TickResult = 'append' | 'update' | 'insert' | 'late' | 'duplicate' |
 export type FeedState = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'offline'
 
 /** Layers drawn on the chart. ema: period, 0 = off. */
-export interface Studies { ema?: number | 0; bbands?: boolean; rsi?: boolean; moves?: boolean; gaps?: boolean; market?: boolean; changes?: boolean }
+export interface Studies { ema?: number | 0; bbands?: boolean; rsi?: boolean; moves?: boolean; gaps?: boolean; market?: boolean; changes?: boolean; navigator?: boolean }
 
 export interface Line { id: number; price: number; kind: 'line' | 'alert'; fired: boolean }
 

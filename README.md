@@ -131,7 +131,10 @@ six timeframes, EMA, Bollinger, RSI, last-price line with countdown, history pag
    loses data (TradingView's bar replay pauses the live chart).
 8. **Lines and alerts.** Tap the price axis for an alert, which fires once on the first live tick that crosses it,
    never from history or a replay. Use Line for a horizontal level. Both are prices, so they survive timeframe switches.
-9. **`describe()`.** The same view as data: range, OHLC, the market/own split, beta and fit, moves with cause,
+9. **Minimap.** A strip under the time axis with every loaded bar and a window over what is on screen, like the
+   overview in a map app. Drag it to pan, drag its edges to zoom, tap to jump. Long histories stop being a
+   scroll marathon. (Highcharts Stock has a navigator; TradingView has none.)
+10. **`describe()`.** The same view as data: range, OHLC, the market/own split, beta and fit, moves with cause,
    gaps, feed state. The demo's side panel is built only from this object, so an AI agent reading the chart gets
    exactly the numbers the person sees.
 

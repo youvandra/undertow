@@ -100,7 +100,7 @@ When no tick has arrived for a while, the last price line turns grey and shows i
 ## Layers
 
 ```js
-chart.setStudies({ ema: 20, bbands: true, rsi: true, moves: true, market: true, changes: true, gaps: true })
+chart.setStudies({ ema: 20, bbands: true, rsi: true, moves: true, market: true, changes: true, gaps: true, navigator: true })
 ```
 
 | Key | Default | What it draws |
@@ -109,6 +109,7 @@ chart.setStudies({ ema: 20, bbands: true, rsi: true, moves: true, market: true, 
 | `moves` | on | The swings on screen, each labelled with its size, its duration and who made it, for example `+5.4% SOL alone, 1h 15m`. Moves follow zoom: the minimum size grows as you zoom out, and the chart shows that size. |
 | `changes` | on | Markers where the asset became calmer or wilder (Bayesian online change point detection), each marked `likely` or `possible`. |
 | `gaps` | on | Hatched bands over missing intervals. |
+| `navigator` | on | Minimap under the time axis: every loaded bar in one strip, with a window over what is on screen. Drag the window to pan, drag its edges to zoom, tap the strip to jump. Hidden when the chart is under 320 px tall. |
 | `ema` | 0 | Exponential moving average of the given period. 0 turns it off. |
 | `bbands` | off | Bollinger Bands 20, 2. |
 | `rsi` | off | RSI 14 in its own pane. |
@@ -227,6 +228,7 @@ It is safe to call twice, and `chart.destroyed` reports it. `demo/harness.html` 
 | Double-click the plot, `End`, `Home` | Back to live |
 | Click a candle | Pin it, so "since" counts from there. Click again to clear. |
 | Tap the price axis | Add an alert at that price, or remove the one there |
+| Minimap: drag the window, drag an edge, tap | Pan, zoom, jump |
 | `←` / `→` | Pan |
 | `Esc` | Clear the pin |
 

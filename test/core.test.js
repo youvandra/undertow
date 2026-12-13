@@ -161,3 +161,19 @@ test('an alert fires once, on the first live tick that crosses it; lines never f
   m.applyTick(104, 63); m.applyTick(107, 64); assert.deepEqual(m.takeFired(), [])
   assert.equal(m.removeLine(a), true); assert.equal(m.lines.length, 1)
 })
+
+test('minimap: the window matches the view, dragging it pans, its edges zoom, a tap jumps', () => {
+  const m = new ChartModel(); m.setSize(870, 500)
+  m.setHistory(Array.from({ length: 1000 }, (_, i) => bar(i * 60, 100 + Math.sin(i / 30) * 5)))
+  const w = m.navWindow()
+  assert.ok(m.navH > 0 && w.x1 > w.x0 && w.x0 < m.time.width)
+  assert.equal(m.navHit((w.x0 + w.x1) / 2, w.top + 10), 'window')
+  assert.equal(m.navHit(w.x0 + 2, w.top + 10), 'left')
+  assert.equal(m.navHit(w.x0 / 2, w.top + 10), 'track')
+  assert.equal(m.navHit(100, 100), null)
+  const r0 = m.time.right, s0 = m.time.spacing
+  m.navDrag('window', w, -100, 0); assert.ok(m.time.right < r0); assert.ok(Math.abs(m.time.spacing - s0) < 1e-9)
+  const w2 = m.navWindow(); m.navDrag('left', w2, -150, 0); assert.ok(m.time.spacing < s0)
+  m.navDrag('track', m.navWindow(), 0, 50); const w3 = m.navWindow(); assert.ok(Math.abs((w3.x0 + w3.x1) / 2 - 50) < 40)
+  assert.ok(m.scene().base.some(o => o.text === '1000 bars'))
+})

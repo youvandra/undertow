@@ -271,4 +271,4 @@ function stream(req, res, symbols, chaos) {
 }
 
 if (SIM) startSim(); else { connectTwelveData(); setTimeout(warm, 1500) }
-server.listen(PORT, () => log(`undertow on http://localhost:${PORT} (${SIM ? 'SIMULATED feed' : 'Twelve Data feed'}, symbols ${SYMBOLS.join(' ')})`))
+server.listen(PORT, process.env.HOST || undefined, () => log(`undertow on http://${process.env.HOST || "localhost"}:${PORT} (${SIM ? 'SIMULATED feed' : 'Twelve Data feed'}, symbols ${SYMBOLS.join(' ')})`))

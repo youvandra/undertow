@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Undertow · charting from scratch</title>
+<style>
+  :root { color-scheme: dark; --bg:#0d1017; --panel:#121620; --line:#1f2533; --ink:#e6e9f0; --ink2:#8b93a7; --acc:#f2b84b; --up:#2bb38a; --down:#e5566b }
+  * { box-sizing: border-box }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, sans-serif }
+  body { display: flex; flex-direction: column }
+  header { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel) }
+  .brand { font-weight: 700; letter-spacing: .02em } .brand span { color: var(--acc) }
+  select, button { background: #1a1f2b; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; font: inherit; cursor: pointer }
+  button[aria-pressed="true"] { background: #2a3040; border-color: #3b4458; color: #fff }
+  .group { display: flex; gap: 4px; align-items: center } .sep { width: 1px; height: 20px; background: var(--line) }
+  #chart { flex: 1; min-height: 240px }
+  footer { display: flex; gap: 14px; flex-wrap: wrap; padding: 6px 12px; color: var(--ink2); border-top: 1px solid var(--line); font-size: 12px }
+  #agent { position: fixed; right: 12px; bottom: 44px; width: min(420px, calc(100vw - 24px)); max-height: 55vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: 11px/1.45 ui-monospace, monospace; white-space: pre; display: none }
+  .feed { margin-left: auto; color: var(--ink2) }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">under<span>tow</span></div>
+  <select id="symbol" aria-label="Symbol"></select>
+  <div class="group" id="tfs" role="group" aria-label="Timeframe"></div>
+  <div class="sep"></div>
+  <div class="group" id="studies" role="group" aria-label="Studies">
+    <button data-s="ema" aria-pressed="true">EMA 20</button>
+    <button data-s="bbands" aria-pressed="false">Bollinger</button>
+    <button data-s="rsi" aria-pressed="false">RSI</button>
+    <button data-s="moves" aria-pressed="true" title="Auto-detected swings with size and duration">Moves</button>
+    <button data-s="gaps" aria-pressed="true" title="Shade intervals with no data instead of bridging them">Gaps</button>
+  </div>
+  <div class="sep"></div>
+  <button id="chaos" aria-pressed="false" title="Server duplicates, reorders, drops ticks and disconnects every ~40 s">Chaos feed</button>
+  <button id="describe" aria-pressed="false" title="chart.describe(): what is on screen, as data">Agent view</button>
+  <span class="feed" id="feedinfo"></span>
+</header>
+<div id="chart"></div>
+<footer>
+  <span>drag: pan · wheel / pinch: zoom · drag price axis: stretch · click a candle: pin “change since here” · double-click: back to live · ← → + −</span>
+  <span id="stats"></span>
+</footer>
+<pre id="agent"></pre>
+<script type="module" src="/demo/app.js"></script>
+</body>
+</html>

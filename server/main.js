@@ -1,0 +1,187 @@
+// Demo backend, zero dependencies. It exists for one reason the library cannot solve client-side:
+// the Twelve Data key must never reach the browser. So the server holds the key, keeps ONE upstream
+// WebSocket, and serves history pages and a Server-Sent Events stream to any number of charts.
+//
+//   GET /api/history?symbol=BTC/USD&timeframe=1min&before=<unix s>&limit=500
+//   GET /api/stream?symbol=BTC/USD[&chaos=1]      SSE: {symbol, price, t}
+//   GET /api/symbols, /healthz, and the static demo.
+//
+// FEED=sim (or no key) runs a labelled simulated market so the demo works offline.
+// chaos=1 deliberately duplicates, reorders, drops and disconnects, to show the chart survives it.
+
+import http from 'node:http'
+import { readFile } from 'node:fs/promises'
+import { existsSync, readFileSync } from 'node:fs'
+import { join, extname, normalize, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { TIMEFRAMES, Series } from '../lib/core/series.js'
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+if (existsSync(join(ROOT, '.env'))) for (const line of readFileSync(join(ROOT, '.env'), 'utf8').split('\n')) {
+  const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/); if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, '')
+}
+const KEY = process.env.TWELVE_DATA_API_KEY || ''
+const SIM = process.env.FEED === 'sim' || !KEY
+const PORT = +(process.env.PORT || 8787)
+const SYMBOLS = (process.env.SYMBOLS || 'BTC/USD,ETH/USD,SOL/USD,XRP/USD,DOGE/USD').split(',').map(s => s.trim()).filter(Boolean)
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a)
+
+// ---------- live prices fan-out
+const subscribers = new Set() // { symbol, send(tick), chaos }
+const lastPrice = new Map()
+let upstream = 'connecting', lastUpstreamTick = 0
+function publish(symbol, price, t) {
+  lastPrice.set(symbol, { price, t }); lastUpstreamTick = Date.now()
+  sim1m.get(symbol)?.applyTick(price, t)
+  for (const s of subscribers) if (s.symbol === symbol) s.send({ symbol, price, t })
+}
+
+// ---------- real feed: one Twelve Data WebSocket with heartbeat and backoff
+function connectTwelveData(attempt = 0) {
+  const ws = new WebSocket(`wss://ws.twelvedata.com/v1/quotes/price?apikey=${encodeURIComponent(KEY)}`)
+  let hb
+  ws.onopen = () => {
+    upstream = 'live'; attempt = 0; log('twelve data ws open')
+    ws.send(JSON.stringify({ action: 'subscribe', params: { symbols: SYMBOLS.join(',') } }))
+    hb = setInterval(() => ws.send(JSON.stringify({ action: 'heartbeat' })), 10_000)
+  }
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data) } catch { return }
+    if (m.event === 'price' && Number.isFinite(+m.price)) publish(m.symbol, +m.price, +m.timestamp || Date.now() / 1000)
+    else if (m.event === 'subscribe-status' && m.fails?.length) log('subscribe fails', JSON.stringify(m.fails))
+  }
+  ws.onclose = () => {
+    clearInterval(hb); upstream = 'reconnecting'
+    const wait = Math.min(30_000, 1000 * 2 ** attempt)
+    log(`twelve data ws closed, retry in ${wait} ms`)
+    setTimeout(() => connectTwelveData(attempt + 1), wait)
+  }
+  ws.onerror = () => {}
+}
+
+// ---------- simulated feed (clearly labelled as such in /api/symbols and the UI)
+const sim1m = new Map()
+function startSim() {
+  upstream = 'live'
+  const start = { 'BTC/USD': 101000, 'ETH/USD': 3900, 'SOL/USD': 210, 'XRP/USD': 2.3, 'DOGE/USD': 0.41 }
+  const now = Math.floor(Date.now() / 1000)
+  for (const sym of SYMBOLS) {
+    const s = new Series(60); sim1m.set(sym, s)
+    let p = start[sym] ?? 100, seed = [...sym].reduce((a, c) => a + c.charCodeAt(0), 0)
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const hist = []
+    for (let t = now - 60 * 60 * 24 * 14; t < now; t += 60) { // two weeks of 1min bars
+      const o = p, vol = 0.0012 * (1.4 + Math.sin(t / 7200))
+      p *= 1 + (rnd() - 0.5) * vol * 2 + Math.sin(t / 50000) * 0.0002
+      // a 7-minute outage 3 hours ago, like real feeds have: the chart must show it, not bridge it
+      if (t > now - 3 * 3600 && t <= now - 3 * 3600 + 420) continue
+      hist.push({ t, o, h: Math.max(o, p) * (1 + rnd() * vol / 2), l: Math.min(o, p) * (1 - rnd() * vol / 2), c: p })
+    }
+    s.setHistory(hist)
+    setInterval(() => { p *= 1 + (Math.random() - 0.5) * 0.0008; publish(sym, +p.toPrecision(8), Date.now() / 1000) }, 1000)
+  }
+}
+
+// ---------- history: Twelve Data /time_series, cached, within a credit budget
+const cache = new Map()
+const CREDITS = +(process.env.CREDITS_PER_MIN || 8)
+let window0 = 0, used = 0
+async function credit() {
+  for (;;) {
+    const now = Date.now()
+    if (now - window0 >= 60_000) { window0 = now; used = 0 }
+    if (used < CREDITS) { used++; return }
+    await new Promise(r => setTimeout(r, 60_000 - (now - window0) + 50))
+  }
+}
+const fmtUTC = t => new Date(t * 1000).toISOString().slice(0, 19).replace('T', ' ')
+
+async function history(symbol, tf, before, limit) {
+  const step = TIMEFRAMES[tf]
+  if (SIM) {
+    const s = sim1m.get(symbol); if (!s) throw Object.assign(new Error(`unknown symbol ${symbol}`), { code: 404 })
+    const out = [], base = s.toArray()
+    for (const b of base) {
+      const t = Math.floor(b.t / step) * step, last = out[out.length - 1]
+      if (last && last.t === t) { last.h = Math.max(last.h, b.h); last.l = Math.min(last.l, b.l); last.c = b.c } else out.push({ ...b, t })
+    }
+    const end = before ? out.findIndex(b => b.t >= before) : -1
+    const upto = end < 0 ? out.length : end
+    return out.slice(Math.max(0, upto - limit), upto)
+  }
+  const key = `${symbol}|${tf}|${before || 'latest'}|${limit}`, hit = cache.get(key)
+  if (hit && (before || Date.now() - hit.at < 15_000)) return hit.bars
+  await credit()
+  const u = new URL('https://api.twelvedata.com/time_series')
+  u.search = new URLSearchParams({ symbol, interval: tf, outputsize: String(limit), timezone: 'UTC', order: 'ASC', apikey: KEY, ...(before ? { end_date: fmtUTC(before - 1) } : {}) })
+  const r = await fetch(u), j = await r.json()
+  if (j.status === 'error') {
+    if (j.code === 400 && /no data/i.test(j.message)) return []
+    throw Object.assign(new Error(j.message), { code: j.code === 429 ? 429 : 502 })
+  }
+  const bars = (j.values || []).map(v => ({ t: Date.parse(v.datetime.replace(' ', 'T') + 'Z') / 1000, o: +v.open, h: +v.high, l: +v.low, c: +v.close }))
+    .filter(b => !before || b.t < before).sort((a, b) => a.t - b.t)
+  cache.set(key, { at: Date.now(), bars })
+  if (cache.size > 500) cache.delete(cache.keys().next().value)
+  return bars
+}
+
+// ---------- http
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.md': 'text/markdown; charset=utf-8', '.ts': 'text/plain; charset=utf-8' }
+const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(body)) }
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x'), q = url.searchParams
+  try {
+    if (url.pathname === '/healthz') return json(res, 200, { ok: true, feed: SIM ? 'sim' : 'twelvedata', upstream, last_tick_age_s: lastUpstreamTick ? Math.round((Date.now() - lastUpstreamTick) / 1000) : null })
+    if (url.pathname === '/api/symbols') return json(res, 200, { feed: SIM ? 'simulated' : 'twelvedata', symbols: SYMBOLS.map(s => ({ symbol: s, last: lastPrice.get(s) ?? null })), timeframes: Object.keys(TIMEFRAMES) })
+    if (url.pathname === '/api/history') {
+      const symbol = q.get('symbol') || SYMBOLS[0], tf = q.get('timeframe') || '1min'
+      if (!SYMBOLS.includes(symbol)) return json(res, 404, { error: `unknown symbol ${symbol}; use one of ${SYMBOLS.join(', ')}` })
+      if (!TIMEFRAMES[tf]) return json(res, 400, { error: `unknown timeframe ${tf}; use one of ${Object.keys(TIMEFRAMES).join(', ')}` })
+      const limit = Math.min(5000, Math.max(1, +(q.get('limit') || 500))), before = q.get('before') ? +q.get('before') : null
+      return json(res, 200, { symbol, timeframe: tf, bars: await history(symbol, tf, before, limit) })
+    }
+    if (url.pathname === '/api/stream') return stream(req, res, q.get('symbol') || SYMBOLS[0], q.get('chaos') === '1')
+    // static files: the demo at /, the library itself under /lib
+    let path = url.pathname === '/' ? '/demo/index.html' : url.pathname
+    path = normalize(path).replace(/^(\.\.[/\\])+/, '')
+    if (!/^\/(demo|lib)\//.test(path) && path !== '/README.md') return json(res, 404, { error: 'not found' })
+    const body = await readFile(join(ROOT, path))
+    res.writeHead(200, { 'content-type': TYPES[extname(path)] || 'application/octet-stream', 'cache-control': 'no-cache' })
+    res.end(body)
+  } catch (e) {
+    if (e.code === 'ENOENT') return json(res, 404, { error: 'not found' })
+    json(res, typeof e.code === 'number' ? e.code : 500, { error: e.message })
+  }
+})
+
+function stream(req, res, symbol, chaos) {
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' })
+  res.write(`retry: 1500\nevent: hello\ndata: ${JSON.stringify({ symbol, feed: SIM ? 'simulated' : 'twelvedata', chaos })}\n\n`)
+  const write = t => res.write(`data: ${JSON.stringify(t)}\n\n`)
+  const timers = new Set()
+  let blackoutUntil = 0
+  const sub = {
+    symbol, chaos,
+    send(t) {
+      if (!chaos) return write(t)
+      if (Date.now() < blackoutUntil) return // missing interval
+      const r = Math.random()
+      if (r < 0.1) { write(t); write(t) } // duplicate
+      else if (r < 0.2) { const id = setTimeout(() => { timers.delete(id); write(t) }, 2500); timers.add(id) } // arrives late, out of order
+      else write(t)
+    }
+  }
+  subscribers.add(sub)
+  const ping = setInterval(() => res.write(': ping\n\n'), 15_000)
+  if (chaos) {
+    // every ~40 s: drop the connection (client must reconnect and backfill); sometimes black out 90 s first
+    const kill = setTimeout(() => res.end(), 30_000 + Math.random() * 20_000); timers.add(kill)
+    if (Math.random() < 0.5) { const b = setTimeout(() => { blackoutUntil = Date.now() + 90_000 }, 5_000); timers.add(b) }
+  }
+  req.on('close', () => { subscribers.delete(sub); clearInterval(ping); for (const t of timers) clearTimeout(t) })
+}
+
+if (SIM) startSim(); else connectTwelveData()
+server.listen(PORT, () => log(`undertow on http://localhost:${PORT} (${SIM ? 'SIMULATED feed' : 'Twelve Data feed'}, symbols ${SYMBOLS.join(' ')})`))

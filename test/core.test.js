@@ -120,3 +120,13 @@ test('a move that only follows the market is called market; an extra jump is cal
 test('reference is aligned by time and forward-filled across its own gaps', () => {
   assert.deepEqual(align([{ t: 0 }, { t: 60 }, { t: 120 }], [{ t: 0, c: 1 }, { t: 120, c: 3 }]), [1, 1, 3])
 })
+
+import { changePoints } from '../lib/core/changes.js'
+
+test('change points find a jump in volatility', () => {
+  let seed = 7, p = 100
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5
+  const bars = Array.from({ length: 400 }, (_, i) => { const o = p; p *= 1 + rnd() * (i < 200 ? 0.001 : 0.006); return { t: i * 60, o, h: Math.max(o, p), l: Math.min(o, p), c: p } })
+  const cp = changePoints(bars)
+  assert.ok(cp.some(c => Math.abs(c.i - 200) <= 10 && !c.calmer), JSON.stringify(cp.map(c => [c.i, c.label])))
+})

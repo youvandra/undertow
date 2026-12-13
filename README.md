@@ -40,6 +40,7 @@ lib/core/series.js   data: the only owner of bars, with explicit update rules   
 lib/core/scales.js   coordinate math: index time scale, price scale, ticks        no DOM
 lib/core/studies.js  EMA, SMA, Bollinger, RSI (Wilder), move detection            no DOM
 lib/core/cause.js    market index, beta/fit, market-vs-own split                  no DOM
+lib/core/changes.js  behaviour change points (Bayesian online, Adams & MacKay)    no DOM
 lib/core/model.js    chart state + scene builder -> a display list               no DOM
 lib/render/canvas.js draws a display list; knows nothing about bars or scales
 lib/chart.js         the only DOM file: canvases, input, frame loop, public API
@@ -111,12 +112,17 @@ six timeframes, EMA, Bollinger, RSI, last-price line with countdown, history pag
    The running leg is marked open (`…`).
 3. **Honest data.** Missing intervals are shaded and labelled ("7m no data") instead of bridged. The feed state
    is on the chart; after 10 s without a tick the last price turns grey and says how old it is.
-4. **Since you last looked.** Come back to an asset and the cause split starts where you left (a "you were here"
+4. **Behaviour changes.** Auto-scaling makes every chart look equally dramatic, so people miss the moment an asset
+   started moving differently. A Bayesian online change point detector (Adams & MacKay 2007, Normal-Inverse-Gamma
+   on log returns) marks where volatility or direction changed: `wilder ×2.8`, `calmer ×0.6`, with "likely" or
+   "possible". It describes what changed, never what comes next. It is the one costly study (~50 ms for 1,500
+   bars), so it runs on closed bars once per new bar, never per tick.
+5. **Since you last looked.** Come back to an asset and the cause split starts where you left (a "you were here"
    marker), so the first thing you read is what changed while you were away, and whether it was the market.
    Stored per asset in the browser only.
-5. **Pin.** Click any candle: the legend shows the change since then, split into market and alone, for wherever
+6. **Pin.** Click any candle: the legend shows the change since then, split into market and alone, for wherever
    you hover. One click, no drawing tool, no cleanup.
-6. **`describe()`.** The same view as data: range, OHLC, the market/own split, beta and fit, moves with cause,
+7. **`describe()`.** The same view as data: range, OHLC, the market/own split, beta and fit, moves with cause,
    gaps, feed state. The demo's side panel is built only from this object, so an AI agent reading the chart gets
    exactly the numbers the person sees.
 

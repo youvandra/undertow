@@ -62,6 +62,7 @@
   <div class="seg" id="studies" role="group" aria-label="Layers">
     <button data-s="market" aria-pressed="true" title="Blue: where price would be on the market alone. Orange: the asset alone">Market</button>
     <button data-s="moves" aria-pressed="true" title="Swings found automatically, with who made them">Moves</button>
+    <button data-s="changes" aria-pressed="true" title="Where the asset started moving differently: calmer or wilder">Changes</button>
     <button data-s="ema" aria-pressed="false">EMA 20</button>
     <button data-s="bbands" aria-pressed="false">Bands</button>
     <button data-s="rsi" aria-pressed="false">RSI</button>
@@ -90,6 +91,10 @@
   <section>
     <h2>Moves on screen <small id="mvn"></small></h2>
     <div id="moves"></div>
+  </section>
+  <section>
+    <h2>Behaviour changes <small>calmer or wilder</small></h2>
+    <div id="changes"></div>
   </section>
   <section>
     <h2>Data <small>what the chart received</small></h2>

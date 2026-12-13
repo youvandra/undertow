@@ -11,7 +11,7 @@ const state = {
   chaos: params.get('chaos') === '1',
   dark: params.get('theme') === 'dark',
   classic: false,
-  studies: { market: true, moves: true, ema: 0, bbands: false, rsi: false, gaps: true }
+  studies: { market: true, moves: true, changes: true, ema: 0, bbands: false, rsi: false, gaps: true }
 }
 const counts = { ticks: 0, duplicate: 0, late: 0, insert: 0, invalid: 0 }
 let chart = null, feed = null, market = null
@@ -92,6 +92,9 @@ function render() {
     const who = m.cause === 'market' ? 'market' : m.cause === 'own' ? `${name} alone` : m.cause === 'both' ? 'both' : ''
     return `<div class="mv"><span class="sw ${c}"></span><b>${pct(m.pct)}</b><span>${who}${m.open ? ' · running' : ''}</span><span>${dur(m.to - m.from)}</span></div>`
   }).join('') : '<p class="dim">No swing big enough for this zoom.</p>'
+  $('changes').innerHTML = d.changes?.length ? [...d.changes].reverse().slice(0, 5).map(c =>
+    `<div class="mv" style="grid-template-columns:76px 1fr auto"><b>${when(c.t).split(', ').pop()}</b><span>${c.what}</span><span>${c.sure}</span></div>`).join('')
+    : '<p class="dim">No change in behaviour on screen.</p>'
   $('data').innerHTML = `<dt>Feed</dt><dd>${info.feed === 'simulated' ? 'simulated (no API key)' : 'Twelve Data'}</dd>`
     + `<dt>Ticks received</dt><dd>${counts.ticks}</dd><dt>Duplicates ignored</dt><dd>${counts.duplicate}</dd>`
     + `<dt>Late (older bar fixed)</dt><dd>${counts.late}</dd><dt>Holes filled late</dt><dd>${counts.insert}</dd>`

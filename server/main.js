@@ -167,7 +167,10 @@ function aggregate(bars, step) {
   return out
 }
 // Warm the default view (5min, every symbol) in the background, so the first visitor does not wait for credits.
-function warm() { if (!SIM) for (const sym of SYMBOLS) liveBase(sym, '5min', true).catch(() => {}) }
+function warm(syms = SYMBOLS) {
+  if (SIM) return
+  for (const sym of syms) liveBase(sym, '5min', true).catch(() => setTimeout(() => warm([sym]), 65_000)) // 429: next minute
+}
 
 async function history(symbol, tf, before, limit, low = false) {
   if (SIM || before) return fetchHistory(symbol, tf, before, limit, low)

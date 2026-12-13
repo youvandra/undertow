@@ -137,6 +137,19 @@ six timeframes, EMA, Bollinger, RSI, last-price line with countdown, history pag
 stream has none), log scale (next), WebGL (Canvas is fast enough at screen-bounded cost), price prediction or
 buy/sell signals (the chart explains what happened; it never says what to do).
 
+## Running on a free Twelve Data key
+
+The demo server runs on a free key (8 credits a minute, WebSocket for trial symbols only). What that means here:
+
+- **BTC/USD streams live.** ETH, SOL, XRP and DOGE cannot be streamed on this key, so their price comes from REST
+  `/price` every 2 minutes, in one request. The demo shows "every 2 min" next to them; it does not pretend they are live.
+- **Each base series is loaded once.** Per symbol, 1min, 5min and 1day are loaded (5,000 bars each) and then kept
+  current by the live ticks. 15min, 1h and 4h are built from 5min. After a short warm-up, switching timeframe
+  costs no credit. Older pages, when you scroll back, still go to Twelve Data through a cache.
+- **What you are looking at goes first.** The chart you opened is served before the market pages and before polling.
+
+With a paid or event key the same code streams all five symbols.
+
 ## Data hygiene
 
 Bars live in private class fields inside the chart closure: not on `window`, not in DOM nodes or `data-`

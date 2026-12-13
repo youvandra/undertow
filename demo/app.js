@@ -38,16 +38,15 @@ async function mount() {
   chart = createChart($('chart'), {
     symbol: state.symbol, title: title(state.symbol), timeframe: state.timeframe, studies: state.studies,
     theme: state.dark ? DARK : THEME, colors: state.classic ? 'direction' : 'cause',
-    loadHistory: async ({ timeframe, before, limit }) => (await Promise.all([fetchBars(state.symbol, timeframe, before, limit), market.load(timeframe, before, limit)]))[0]
+    // the asset first; the market (4 more requests on a tight credit budget) fills in behind it
+    loadHistory: async ({ timeframe, before, limit }) => { const own = fetchBars(state.symbol, timeframe, before, limit); market.load(timeframe, before, limit).catch(() => {}); return own }
   })
   chart.on('view', render)
   chart.on('replay', on => { $('replay').hidden = !on; $('rep').setAttribute('aria-pressed', String(on)); if (!on) $('rPlay').textContent = 'Play'; render() })
   chart.on('error', e => console.warn(e))
-  chart.setStatus('connecting')
-  try {
-    const [bars] = await Promise.all([fetchBars(state.symbol, state.timeframe, null, 1000), market.load(state.timeframe, null, 1000)])
-    chart.setHistory(bars)
-  } catch (e) { chart.setStatus('offline', e.message) }
+  chart.setStatus('connecting'); sync()
+  try { chart.setHistory(await fetchBars(state.symbol, state.timeframe, null, 1000)) } catch (e) { chart.setStatus('offline', e.message) }
+  market.load(state.timeframe, null, 1000).catch(() => {})
   const seen = +localStorage.getItem(`undertow.seen.${state.symbol}`) || null
   if (seen && Date.now() / 1000 - seen > 120) chart.setSeen(seen)
   feed = connectFeed(chart, {
@@ -77,7 +76,7 @@ function render() {
   const rep = chart.replay.active
   $('feed').textContent = rep ? 'replay' : feedTxt
   $('feed').className = `chip ${d.feed === 'live' && !rep ? 'live' : 'warn'}`
-  $('watch').innerHTML = ALL.map(sym => `<button class="wl" data-sym="${sym}" aria-current="${sym === state.symbol}"><img class="logo" src="${logo(sym)}" width="20" height="20" alt=""><span class="nm">${short(sym)} <span style="font-weight:400;color:var(--ink3)">${NAMES[short(sym)] ?? ''}</span></span><span></span><span>${fmtP(lastPrices.get(sym))}</span></button>`).join('')
+  $('watch').innerHTML = ALL.map(sym => `<button class="wl" data-sym="${sym}" aria-current="${sym === state.symbol}"><img class="logo" src="${logo(sym)}" width="20" height="20" alt=""><span class="nm">${short(sym)} <span style="font-weight:400;color:var(--ink3)">${NAMES[short(sym)] ?? ''}</span></span><span style="color:var(--ink3);font-size:12px">${info.symbols.find(x => x.symbol === sym)?.live === false ? 'every 2 min' : 'live'}</span><span>${fmtP(lastPrices.get(sym))}</span></button>`).join('')
   if (!d.bars) return
   $('price').textContent = fmtP(d.close)
   $('chg').innerHTML = `${pct(d.changePct)} <span style="color:var(--ink3);font-weight:400">on screen, ${when(d.from)} → ${hm(d.to)}</span>`
@@ -102,7 +101,9 @@ function render() {
   }).join('') : '<p class="fine">No swing big enough at this zoom.</p>'
   $('changes').innerHTML = d.changes?.length ? [...d.changes].reverse().slice(0, 5).map(c =>
     `<div class="cp"><b>${hm(c.t)}</b><span>${c.what}</span><span>${c.sure}</span></div>`).join('') : '<p class="fine">No change in behaviour on screen.</p>'
+  const me = info.symbols.find(x => x.symbol === state.symbol)
   $('data').innerHTML = `<dt>Source</dt><dd>${info.feed === 'simulated' ? 'simulated (no API key)' : 'Twelve Data'}</dd>`
+    + `<dt>Live prices</dt><dd>${me?.live === false ? `every ${me.pollSeconds / 60} min (this key streams ${info.symbols.filter(x => x.live).map(x => short(x.symbol)).join(', ') || 'none'} only)` : 'streamed'}</dd>`
     + `<dt>Ticks received</dt><dd>${counts.ticks}</dd><dt>Duplicates ignored</dt><dd>${counts.duplicate}</dd>`
     + `<dt>Late, older candle fixed</dt><dd>${counts.late}</dd><dt>Holes filled late</dt><dd>${counts.insert}</dd>`
     + `<dt>Gaps on screen</dt><dd>${d.gaps.length ? d.gaps.map(g => `${dur(g.to - g.from)} at ${hm(g.from)}`).join(', ') : 'none'}</dd>`

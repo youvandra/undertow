@@ -32,6 +32,7 @@ const lastPrice = new Map()
 let upstream = 'connecting', lastUpstreamTick = 0
 function publish(symbol, price, t) {
   lastPrice.set(symbol, { price, t }); lastUpstreamTick = Date.now()
+  if (!SIM) feedBases(symbol, price, t)
   sim1m.get(symbol)?.applyTick(price, t)
   for (const s of subscribers) if (s.symbols.has(symbol)) s.send({ symbol, price, t })
 }
@@ -48,7 +49,11 @@ function connectTwelveData(attempt = 0) {
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data) } catch { return }
     if (m.event === 'price' && Number.isFinite(+m.price)) publish(m.symbol, +m.price, +m.timestamp || Date.now() / 1000)
-    else if (m.event === 'subscribe-status' && m.fails?.length) log('subscribe fails', JSON.stringify(m.fails))
+    else if (m.event === 'subscribe-status' && m.fails?.length) {
+      log('subscribe fails', JSON.stringify(m.fails))
+      for (const f of m.fails) polled.add(f.symbol)
+      startPolling()
+    }
   }
   ws.onclose = () => {
     clearInterval(hb); upstream = 'reconnecting'
@@ -93,21 +98,87 @@ function startSim() {
   }, 1000)
 }
 
+// Symbols the key may not stream (free plans stream a few trial symbols only) get their price from REST
+// /price, all in one request every POLL_S seconds. That costs one credit per symbol, inside the same budget.
+const polled = new Set(), POLL_S = +(process.env.POLL_S || 120)
+let pollTimer = 0
+function startPolling() {
+  if (pollTimer || !polled.size) return
+  const poll = async () => {
+    try {
+      await credit(polled.size, true)
+      const u = new URL('https://api.twelvedata.com/price')
+      u.search = new URLSearchParams({ symbol: [...polled].join(','), apikey: KEY })
+      const j = await (await fetch(u)).json(), now = Date.now() / 1000
+      for (const sym of polled) {
+        const v = polled.size === 1 ? j : j[sym]
+        if (v && Number.isFinite(+v.price)) publish(sym, +v.price, now)
+      }
+    } catch (e) { log('poll failed', e.message) }
+  }
+  poll(); pollTimer = setInterval(poll, POLL_S * 1000)
+}
+
 // ---------- history: Twelve Data /time_series, cached, within a credit budget
 const cache = new Map()
 const CREDITS = +(process.env.CREDITS_PER_MIN || 8)
 let window0 = 0, used = 0
-async function credit() {
-  for (;;) {
-    const now = Date.now()
-    if (now - window0 >= 60_000) { window0 = now; used = 0 }
-    if (used < CREDITS) { used++; return }
-    await new Promise(r => setTimeout(r, 60_000 - (now - window0) + 50))
-  }
+// Credits go to what a person is waiting for first: a low-priority request (market pages, polling) waits while a
+// normal one is queued, and never takes the last credit of the minute.
+let waitingHigh = 0
+async function credit(n = 1, low = false) {
+  if (!low) waitingHigh++
+  try {
+    for (;;) {
+      const now = Date.now()
+      if (now - window0 >= 60_000) { window0 = now; used = 0 }
+      const room = CREDITS - used - (low ? 1 : 0)
+      if ((!low || waitingHigh === 0) && n <= room) { used += n; return }
+      await new Promise(r => setTimeout(r, low ? 1000 : Math.min(1000, 60_000 - (now - window0) + 50)))
+    }
+  } finally { if (!low) waitingHigh-- }
 }
+// Live bases: per symbol, 1min, 5min and 1day are loaded once (5,000 bars each) and then kept current by the live
+// ticks, so the latest page costs no credit after the first load. 15min, 1h and 4h are built from 5min.
+// Older pages (`before`) still go to Twelve Data, through the cache.
+const BASE_OF = { '1min': '1min', '5min': '5min', '15min': '5min', '1h': '5min', '4h': '5min', '1day': '1day' }
+const bases = new Map() // `${symbol}|${base}` -> { series, at, loading }
+const REFRESH_MS = 20 * 60_000 // reload a base this old (covers ticks missed while the upstream socket was down)
+async function liveBase(symbol, base, low) {
+  const k = `${symbol}|${base}`, b = bases.get(k)
+  if (b?.series && Date.now() - b.at < REFRESH_MS) return b.series
+  if (b?.loading) return b.loading
+  const loading = fetchHistory(symbol, base, null, 5000, low).then(bars => {
+    const series = b?.series ?? new Series(TIMEFRAMES[base])
+    series.merge(bars)
+    bases.set(k, { series, at: Date.now() }); return series
+  }).catch(e => { if (b?.series) { bases.set(k, { ...b, loading: null }); return b.series } bases.delete(k); throw e })
+  bases.set(k, { ...b, loading }); return loading
+}
+function feedBases(symbol, price, t) {
+  for (const base of ['1min', '5min', '1day']) bases.get(`${symbol}|${base}`)?.series?.applyTick(price, t)
+}
+function aggregate(bars, step) {
+  const out = []
+  for (const b of bars) {
+    const t = Math.floor(b.t / step) * step, last = out[out.length - 1]
+    if (last && last.t === t) { last.h = Math.max(last.h, b.h); last.l = Math.min(last.l, b.l); last.c = b.c } else out.push({ ...b, t })
+  }
+  return out
+}
+// Warm the default view (5min, every symbol) in the background, so the first visitor does not wait for credits.
+function warm() { if (!SIM) for (const sym of SYMBOLS) liveBase(sym, '5min', true).catch(() => {}) }
+
+async function history(symbol, tf, before, limit, low = false) {
+  if (SIM || before) return fetchHistory(symbol, tf, before, limit, low)
+  const base = BASE_OF[tf], series = await liveBase(symbol, base, low)
+  const bars = base === tf ? series.toArray() : aggregate(series.toArray(), TIMEFRAMES[tf])
+  return bars.slice(-limit)
+}
+
 const fmtUTC = t => new Date(t * 1000).toISOString().slice(0, 19).replace('T', ' ')
 
-async function history(symbol, tf, before, limit) {
+async function fetchHistory(symbol, tf, before, limit, low = false) {
   const step = TIMEFRAMES[tf]
   if (SIM) {
     const s = sim1m.get(symbol); if (!s) throw Object.assign(new Error(`unknown symbol ${symbol}`), { code: 404 })
@@ -121,11 +192,12 @@ async function history(symbol, tf, before, limit) {
     return out.slice(Math.max(0, upto - limit), upto)
   }
   const key = `${symbol}|${tf}|${before || 'latest'}|${limit}`, hit = cache.get(key)
-  if (hit && (before || Date.now() - hit.at < 15_000)) return hit.bars
-  await credit()
+  if (hit && (before || Date.now() - hit.at < (low ? 600_000 : 45_000))) return hit.bars // latest pages: 45 s (10 min for the market, whose newest prices come from the feed)
+  const w0 = Date.now(); await credit(1, low); const waited = Date.now() - w0
   const u = new URL('https://api.twelvedata.com/time_series')
   u.search = new URLSearchParams({ symbol, interval: tf, outputsize: String(limit), timezone: 'UTC', order: 'ASC', apikey: KEY, ...(before ? { end_date: fmtUTC(before - 1) } : {}) })
-  const r = await fetch(u), j = await r.json()
+  const f0 = Date.now(), r = await fetch(u), j = await r.json()
+  log(`history ${symbol} ${tf}${before ? ' older' : ''}${low ? ' (market)' : ''}: queued ${waited} ms, twelve data ${Date.now() - f0} ms${j.status === 'error' ? ` error ${j.code}` : ''}`)
   if (j.status === 'error') {
     if (j.code === 400 && /no data/i.test(j.message)) return []
     throw Object.assign(new Error(j.message), { code: j.code === 429 ? 429 : 502 })
@@ -145,13 +217,13 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'), q = url.searchParams
   try {
     if (url.pathname === '/healthz') return json(res, 200, { ok: true, feed: SIM ? 'sim' : 'twelvedata', upstream, last_tick_age_s: lastUpstreamTick ? Math.round((Date.now() - lastUpstreamTick) / 1000) : null })
-    if (url.pathname === '/api/symbols') return json(res, 200, { feed: SIM ? 'simulated' : 'twelvedata', symbols: SYMBOLS.map(s => ({ symbol: s, last: lastPrice.get(s) ?? null })), timeframes: Object.keys(TIMEFRAMES) })
+    if (url.pathname === '/api/symbols') return json(res, 200, { feed: SIM ? 'simulated' : 'twelvedata', symbols: SYMBOLS.map(s => ({ symbol: s, last: lastPrice.get(s) ?? null, live: SIM || !polled.has(s), pollSeconds: polled.has(s) ? POLL_S : null })), timeframes: Object.keys(TIMEFRAMES) })
     if (url.pathname === '/api/history') {
       const symbol = q.get('symbol') || SYMBOLS[0], tf = q.get('timeframe') || '1min'
       if (!SYMBOLS.includes(symbol)) return json(res, 404, { error: `unknown symbol ${symbol}; use one of ${SYMBOLS.join(', ')}` })
       if (!TIMEFRAMES[tf]) return json(res, 400, { error: `unknown timeframe ${tf}; use one of ${Object.keys(TIMEFRAMES).join(', ')}` })
       const limit = Math.min(5000, Math.max(1, +(q.get('limit') || 500))), before = q.get('before') ? +q.get('before') : null
-      return json(res, 200, { symbol, timeframe: tf, bars: await history(symbol, tf, before, limit) })
+      return json(res, 200, { symbol, timeframe: tf, bars: await history(symbol, tf, before, limit, q.get('priority') === 'low') })
     }
     if (url.pathname === '/api/stream') {
       const list = (q.get('symbols') || q.get('symbol') || SYMBOLS[0]).split(',').filter(s => SYMBOLS.includes(s))
@@ -198,5 +270,5 @@ function stream(req, res, symbols, chaos) {
   req.on('close', () => { subscribers.delete(sub); clearInterval(ping); for (const t of timers) clearTimeout(t) })
 }
 
-if (SIM) startSim(); else connectTwelveData()
+if (SIM) startSim(); else { connectTwelveData(); setTimeout(warm, 1500) }
 server.listen(PORT, () => log(`undertow on http://localhost:${PORT} (${SIM ? 'SIMULATED feed' : 'Twelve Data feed'}, symbols ${SYMBOLS.join(' ')})`))

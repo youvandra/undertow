@@ -5,8 +5,9 @@
 
 import { Series, TIMEFRAMES, marketIndex } from '/lib/chart.js'
 
-export async function fetchBars(symbol, timeframe, before, limit = 500) {
-  const q = new URLSearchParams({ symbol, timeframe, limit: String(limit), ...(before ? { before: String(before) } : {}) })
+/** low = background data (the market): the server serves it after what the user is looking at, from a longer cache. */
+export async function fetchBars(symbol, timeframe, before, limit = 500, low = false) {
+  const q = new URLSearchParams({ symbol, timeframe, limit: String(limit), ...(before ? { before: String(before) } : {}), ...(low ? { priority: 'low' } : {}) })
   const r = await fetch(`/api/history?${q}`), j = await r.json()
   if (!r.ok) throw new Error(j.error || `history ${r.status}`)
   return j.bars
@@ -18,7 +19,7 @@ export class Market {
   reset(tf) { this.tf = tf; this.series = new Map(this.symbols.map(s => [s, new Series(TIMEFRAMES[tf])])) }
   async load(tf, before, limit) {
     if (!before) this.reset(tf)
-    const pages = await Promise.all(this.symbols.map(s => fetchBars(s, tf, before, limit).catch(() => [])))
+    const pages = await Promise.all(this.symbols.map(s => fetchBars(s, tf, before, limit, true).catch(() => [])))
     if (tf !== this.tf) return
     this.symbols.forEach((s, k) => this.series.get(s).merge(pages[k]))
     this.emit(true)

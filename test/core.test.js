@@ -150,3 +150,14 @@ test('moves follow zoom: fewer, bigger moves when more bars are on screen', () =
   assert.ok(near.list.length <= 7 && far.list.length <= 7)
   assert.ok(far.size > near.size)
 })
+
+test('an alert fires once, on the first live tick that crosses it; lines never fire', () => {
+  const m = new ChartModel(); m.setSize(800, 400)
+  m.setHistory([bar(0, 100), bar(60, 100)])
+  const a = m.addLine(105, 'alert'); m.addLine(103, 'line')
+  m.applyTick(102, 61); assert.deepEqual(m.takeFired(), [])
+  m.applyTick(106, 62)
+  const f = m.takeFired(); assert.equal(f.length, 1); assert.equal(f[0].id, a); assert.equal(f[0].direction, 'up')
+  m.applyTick(104, 63); m.applyTick(107, 64); assert.deepEqual(m.takeFired(), [])
+  assert.equal(m.removeLine(a), true); assert.equal(m.lines.length, 1)
+})

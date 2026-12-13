@@ -11,6 +11,8 @@ export type FeedState = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'offli
 /** Layers drawn on the chart. ema: period, 0 = off. */
 export interface Studies { ema?: number | 0; bbands?: boolean; rsi?: boolean; moves?: boolean; gaps?: boolean; market?: boolean; changes?: boolean }
 
+export interface Line { id: number; price: number; kind: 'line' | 'alert'; fired: boolean }
+
 export interface ChartOptions {
   /** e.g. 'BTC/USD'; used in labels such as "BTC alone". */
   symbol?: string
@@ -38,6 +40,7 @@ export interface ViewDescription {
   /** 'delayed' when the last tick is older than expected. */
   feed: FeedState | 'delayed'
   lastTickAgeS: number | null
+  lines: Line[]
 }
 
 export interface Chart {
@@ -67,6 +70,13 @@ export interface Chart {
     readonly active: boolean
     readonly playing: boolean
   }
+  /** A horizontal line or a price alert; returns its id. Alerts fire once, on the first live tick that crosses them. */
+  addLine(price: number, kind?: 'line' | 'alert'): number | null
+  removeLine(id: number): boolean
+  readonly lines: Line[]
+  /** 'line': the next tap on the plot places a line. */
+  setTool(tool: 'line' | null): Chart
+  readonly tool: 'line' | null
   goLive(): void
   zoom(factor: number): void
   pan(dx: number): void
@@ -76,6 +86,9 @@ export interface Chart {
   on(event: 'pin', fn: (t: number | null) => void): () => void
   on(event: 'error', fn: (e: unknown) => void): () => void
   on(event: 'replay', fn: (active: boolean) => void): () => void
+  on(event: 'alert', fn: (a: { id: number; price: number; direction: 'up' | 'down'; at: number }) => void): () => void
+  on(event: 'lines', fn: (lines: Line[]) => void): () => void
+  on(event: 'tool', fn: (tool: 'line' | null) => void): () => void
   readonly timeframe: Timeframe
   readonly destroyed: boolean
   destroy(): void

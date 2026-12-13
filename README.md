@@ -129,11 +129,13 @@ six timeframes, EMA, Bollinger, RSI, last-price line with countdown, history pag
 7. **Replay.** Hide everything after a moment and step through it bar by bar, with the cause split and moves
    recomputed as if it were live. Live ticks keep landing in the real series underneath, so leaving replay never
    loses data (TradingView's bar replay pauses the live chart).
-8. **`describe()`.** The same view as data: range, OHLC, the market/own split, beta and fit, moves with cause,
+8. **Lines and alerts.** Tap the price axis for an alert, which fires once on the first live tick that crosses it,
+   never from history or a replay. Use Line for a horizontal level. Both are prices, so they survive timeframe switches.
+9. **`describe()`.** The same view as data: range, OHLC, the market/own split, beta and fit, moves with cause,
    gaps, feed state. The demo's side panel is built only from this object, so an AI agent reading the chart gets
    exactly the numbers the person sees.
 
-**Left out on purpose:** drawing tools (a big surface to make reliable on touch; pin covers the most common use, measuring from a candle), volume (Twelve Data's crypto
+**Left out on purpose:** free-form drawing tools such as trend lines and fibs (a big surface to make reliable on touch; pin and horizontal lines cover the most common uses), volume (Twelve Data's crypto
 stream has none), log scale (next), WebGL (Canvas is fast enough at screen-bounded cost), price prediction or
 buy/sell signals (the chart explains what happened; it never says what to do).
 

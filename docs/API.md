@@ -10,6 +10,7 @@ Types for TypeScript hosts are in [`lib/index.d.ts`](../lib/index.d.ts).
 - [View](#view)
 - [Layers](#layers)
 - [Market vs the asset itself](#market-vs-the-asset-itself)
+- [Lines and alerts](#lines-and-alerts)
 - [Replay](#replay)
 - [Reading the chart: describe()](#reading-the-chart-describe)
 - [Events](#events)
@@ -136,6 +137,22 @@ To set the last look:
 chart.setSeen(unixSeconds) // e.g. read from localStorage when the page opens
 ```
 
+## Lines and alerts
+
+```js
+const id = chart.addLine(48000, 'alert') // or 'line' (default)
+chart.removeLine(id)
+chart.lines                              // [{ id, price, kind: 'line' | 'alert', fired }]
+chart.setTool('line')                    // the next tap on the plot places a line; setTool(null) to cancel
+chart.on('alert', a => {})               // { id, price, direction: 'up' | 'down', at }
+chart.on('lines', lines => {})           // after any add or remove
+```
+
+- Tapping the price axis adds an alert at that price. Tapping an existing alert there removes it.
+- An alert fires once, on the first live tick that crosses it. It never fires from history or during a replay.
+- Lines and alerts are prices, so they stay when you change timeframe.
+- `describe().lines` includes them. The demo saves them per asset in localStorage.
+
 ## Replay
 
 ```js
@@ -176,6 +193,9 @@ const off = chart.on('view', d => {})      // after the user or the API moves th
 chart.on('crosshair', bar => {})            // bar under the mouse, or undefined
 chart.on('pin', t => {})                    // pinned bar time, or null
 chart.on('replay', active => {})
+chart.on('alert', a => {})                  // a price alert was crossed
+chart.on('lines', lines => {})              // lines or alerts changed
+chart.on('tool', tool => {})                // 'line' or null
 chart.on('error', e => {})                  // loadHistory failures and the like
 off()                                       // every on() returns its unsubscribe
 ```
@@ -206,6 +226,7 @@ It is safe to call twice, and `chart.destroyed` reports it. `demo/harness.html` 
 | Drag on the price axis | Stretch the price scale. Double-click the axis to reset it. |
 | Double-click the plot, `End`, `Home` | Back to live |
 | Click a candle | Pin it, so "since" counts from there. Click again to clear. |
+| Tap the price axis | Add an alert at that price, or remove the one there |
 | `←` / `→` | Pan |
 | `Esc` | Clear the pin |
 

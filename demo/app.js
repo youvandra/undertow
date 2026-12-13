@@ -24,6 +24,9 @@ const state = {
 const counts = { ticks: 0, duplicate: 0, late: 0, insert: 0 }
 const lastPrices = new Map(info.symbols.map(s => [s.symbol, s.last?.price]))
 let chart = null, feed = null, market = null
+const savedLines = JSON.parse(localStorage.getItem('undertow.lines') || '{}')
+let toastTimer = 0
+function toast(msg) { $('toast').textContent = msg; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true }, 5000) }
 
 const remember = () => { if (chart && !chart.destroyed) localStorage.setItem(`undertow.seen.${state.symbol}`, String(Math.floor(Date.now() / 1000))) }
 addEventListener('pagehide', remember)
@@ -44,6 +47,13 @@ async function mount() {
   chart.on('view', render)
   chart.on('replay', on => { $('replay').hidden = !on; $('rep').setAttribute('aria-pressed', String(on)); if (!on) $('rPlay').textContent = 'Play'; render() })
   chart.on('error', e => console.warn(e))
+  chart.on('tool', t => $('lineBtn').setAttribute('aria-pressed', String(t === 'line')))
+  chart.on('lines', () => render())
+  chart.on('alert', a => {
+    toast(`${short(state.symbol)} crossed ${fmtP(a.price)} ${a.direction === 'up' ? 'upward' : 'downward'}`)
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('Undertow alert', { body: `${state.symbol} crossed ${fmtP(a.price)}` })
+  })
+  for (const l of savedLines[state.symbol] ?? []) chart.addLine(l.price, l.kind)
   chart.setStatus('connecting'); sync()
   try { chart.setHistory(await fetchBars(state.symbol, state.timeframe, null, 1000)) } catch (e) { chart.setStatus('offline', e.message) }
   market.load(state.timeframe, null, 1000).catch(() => {})
@@ -107,6 +117,10 @@ function render() {
     + `<dt>Ticks received</dt><dd>${counts.ticks}</dd><dt>Duplicates ignored</dt><dd>${counts.duplicate}</dd>`
     + `<dt>Late, older candle fixed</dt><dd>${counts.late}</dd><dt>Holes filled late</dt><dd>${counts.insert}</dd>`
     + `<dt>Gaps on screen</dt><dd>${d.gaps.length ? d.gaps.map(g => `${dur(g.to - g.from)} at ${hm(g.from)}`).join(', ') : 'none'}</dd>`
+  const ls = chart.lines
+  savedLines[state.symbol] = ls.filter(l => !l.fired).map(l => ({ price: l.price, kind: l.kind })); localStorage.setItem('undertow.lines', JSON.stringify(savedLines))
+  $('alerts').innerHTML = ls.length ? ls.map(l => `<div class="al"><span class="sw ${l.kind === 'alert' ? 'm' : ''}"></span><span>${l.kind === 'alert' ? (l.fired ? 'Alert hit' : 'Alert') : 'Line'} at <b>${fmtP(l.price)}</b></span><span></span><button data-rm="${l.id}">Remove</button></div>`).join('')
+    : '<p class="fine">None yet. Tap the price axis on the right for an alert, or use Line in the top bar.</p>'
   if (state.panel === 'agent') $('agent').textContent = JSON.stringify(d, null, 1)
   if (rep) $('rWhen').textContent = when(d.to)
 }
@@ -166,6 +180,8 @@ for (const [r, sec] of Object.entries(RANGES)) {
   b.onclick = async () => { state.range = r; await chart.showRange(sec); state.timeframe = chart.timeframe; sync(); render() }
   $('ranges').append(b)
 }
+$('lineBtn').onclick = () => chart.setTool(chart.tool === 'line' ? null : 'line')
+$('alerts').onclick = e => { const id = +e.target.closest('[data-rm]')?.dataset.rm; if (id) chart.removeLine(id) }
 $('rep').onclick = () => chart.replay.active ? chart.replay.stop() : chart.replay.start()
 $('rBack').onclick = () => { chart.replay.pause(); $('rPlay').textContent = 'Play'; chart.replay.start() }
 $('rStep').onclick = () => chart.replay.step(1)

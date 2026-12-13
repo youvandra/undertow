@@ -130,3 +130,23 @@ test('change points find a jump in volatility', () => {
   const cp = changePoints(bars)
   assert.ok(cp.some(c => Math.abs(c.i - 200) <= 10 && !c.calmer), JSON.stringify(cp.map(c => [c.i, c.label])))
 })
+
+test('replay hides the future, steps through it, and live ticks keep landing underneath', () => {
+  const m = new ChartModel(); m.setSize(800, 400)
+  m.setHistory(Array.from({ length: 50 }, (_, i) => bar(i * 60, 100 + i)))
+  m.replayStart(20 * 60)
+  assert.equal(m.series.length, 21)
+  assert.equal(m.replayStep(5), true); assert.equal(m.series.length, 26)
+  m.applyTick(200, 50 * 60 + 1) // live tick during replay
+  assert.equal(m.series.length, 26)
+  m.replayStop()
+  assert.equal(m.series.length, 51); assert.equal(m.series.last().c, 200)
+})
+
+test('moves follow zoom: fewer, bigger moves when more bars are on screen', () => {
+  const m = new ChartModel(); m.setSize(800, 400)
+  m.setHistory(Array.from({ length: 2000 }, (_, i) => bar(i * 60, 100 + Math.sin(i / 7) * 2 + Math.sin(i / 90) * 8)))
+  const near = m.movesFor(1900, 1999), far = m.movesFor(0, 1999)
+  assert.ok(near.list.length <= 7 && far.list.length <= 7)
+  assert.ok(far.size > near.size)
+})

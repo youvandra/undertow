@@ -152,7 +152,11 @@ async function liveBase(symbol, base, low) {
     const series = b?.series ?? new Series(TIMEFRAMES[base])
     series.merge(bars)
     bases.set(k, { series, at: Date.now() }); return series
-  }).catch(e => { if (b?.series) { bases.set(k, { ...b, loading: null }); return b.series } bases.delete(k); throw e })
+  }).catch(e => {
+    // keep serving the old series and try again in a minute, instead of refetching on every request
+    if (b?.series) { bases.set(k, { series: b.series, at: Date.now() - REFRESH_MS + 60_000 }); return b.series }
+    bases.delete(k); throw e
+  })
   bases.set(k, { ...b, loading }); return loading
 }
 function feedBases(symbol, price, t) {
@@ -261,11 +265,11 @@ function secure(res) {
 }
 
 // Live connections per visitor: at most STREAMS_PER_VISITOR. Behind a proxy (TRUST_PROXY=1) the visitor is the
-// first X-Forwarded-For address; IPv6 visitors are keyed by their /64, since one device can hold many addresses.
+// last X-Forwarded-For address (the one our proxy appended; earlier ones are client-supplied); IPv6 visitors are keyed by their /64, since one device can hold many addresses.
 const STREAMS_PER_VISITOR = +(process.env.STREAMS_PER_VISITOR || 30)
 const streamsBy = new Map()
 function visitor(req) {
-  const ip = (process.env.TRUST_PROXY === '1' ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '') || req.socket.remoteAddress || '?'
+  const ip = (process.env.TRUST_PROXY === '1' ? String(req.headers['x-forwarded-for'] || '').split(',').pop().trim() : '') || req.socket.remoteAddress || '?'
   return ip.includes(':') && !ip.startsWith('::ffff:') ? ip.split(':').slice(0, 4).join(':') + '::/64' : ip.replace(/^::ffff:/, '')
 }
 

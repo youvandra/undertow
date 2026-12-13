@@ -177,3 +177,12 @@ test('minimap: the window matches the view, dragging it pans, its edges zoom, a 
   m.navDrag('track', m.navWindow(), 0, 50); const w3 = m.navWindow(); assert.ok(Math.abs((w3.x0 + w3.x1) / 2 - 50) < 40)
   assert.ok(m.scene().base.some(o => o.text === '1000 bars'))
 })
+
+test('a fresh backfill corrects the live bar close; a normal page keeps the newer tick', () => {
+  const s = new Series(60)
+  s.setHistory([bar(0, 100), bar(60, 100)])
+  s.applyTick(101, 61)
+  s.merge([{ t: 60, o: 100, h: 100, l: 100, c: 100 }]); assert.equal(s.last().c, 101)
+  s.merge([{ t: 60, o: 100, h: 105, l: 99, c: 104 }], true); assert.equal(s.last().c, 104)
+  s.applyTick(103, 62); assert.equal(s.last().c, 103)
+})

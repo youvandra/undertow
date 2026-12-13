@@ -45,7 +45,8 @@ export interface ViewDescription {
 
 export interface Chart {
   setHistory(bars: Bar[]): Chart
-  merge(bars: Bar[]): Chart
+  /** fresh: the page is newer than the last tick (backfill after a reconnect), so it also corrects the live bar. */
+  merge(bars: Bar[], opts?: { fresh?: boolean }): Chart
   push(tick: Tick): TickResult
   setTimeframe(tf: Timeframe): Promise<void>
   setStudies(s: Studies): Chart

@@ -56,7 +56,7 @@ It returns bars oldest first. Return an empty array when there is nothing older.
 | Call | What it does |
 |---|---|
 | `chart.setHistory(bars)` | Replaces everything and shows the latest bars. |
-| `chart.merge(bars)` | Adds a page, older or overlapping (backfill after a reconnect). Bars already loaded keep the close of newer ticks. The view does not jump. |
+| `chart.merge(bars, { fresh? })` | Adds a page, older or overlapping. The view does not jump. By default the live bar keeps the close of the newest tick, since a cached page can be older than the feed. Pass `{ fresh: true }` for a backfill after a reconnect, so the page also corrects the live bar. |
 | `await chart.setTimeframe(tf)` | Switches timeframe and keeps the time in the middle of the screen in the middle. Loads up to 3 pages through `loadHistory` until that time is covered. |
 | `chart.timeframe` | The current timeframe (read only). |
 

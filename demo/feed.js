@@ -41,9 +41,9 @@ export function connectFeed(chart, { symbol, market, chaos = false, onTick, onOt
     const symbols = [symbol, ...(market?.symbols ?? [])].join(',')
     es = new EventSource(`/api/stream?${new URLSearchParams({ symbols, ...(chaos ? { chaos: '1' } : {}) })}`)
     es.addEventListener('hello', async () => {
-      const again = everOpen; everOpen = true
+      const again = everOpen; everOpen = true; retry = 0
       if (again) { // backfill what we missed while disconnected
-        try { chart.merge(await fetchBars(symbol, chart.timeframe, null, 120)) } catch {}
+        try { chart.merge(await fetchBars(symbol, chart.timeframe, null, 120), { fresh: true }) } catch {}
         market?.load(chart.timeframe, null, 1000).catch(() => {})
       }
       set('live', chaos ? 'chaos feed' : '')

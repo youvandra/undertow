@@ -1,0 +1,12 @@
+{
+  "name": "undertow",
+  "private": true,
+  "type": "module",
+  "description": "A lean charting library written from scratch: framework-agnostic core, Canvas renderer, live Twelve Data feed. Twelve Data hackathon, 13 Dec 2026.",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node server/main.js",
+    "dev": "FEED=sim node --watch server/main.js",
+    "test": "node --test test/*.test.js"
+  }
+}

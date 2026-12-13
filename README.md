@@ -12,6 +12,8 @@ npm test                  # core tests, in plain Node (no DOM)
 
 Open http://localhost:8787 for the demo, and http://localhost:8787/demo/harness.html for the in-browser contract checks.
 
+**Full API reference: [docs/API.md](docs/API.md).** Types: [lib/index.d.ts](lib/index.d.ts).
+
 ## Using it
 
 ```js
@@ -103,13 +105,15 @@ six timeframes, EMA, Bollinger, RSI, last-price line with countdown, history pag
    - beta weights recent bars more and is pulled toward 1 when history is short; `fit` says how much it explains;
    - a **blue line** shows where price would be if it had only followed the market, from the left edge or from
      your pin; the **orange gap** between it and the candles is the coin alone;
-   - every move gets a label with who made it: `+5.45% · 1h 15m · SOL alone`.
+   - every move gets a label with who made it: `+5.4% SOL alone, 1h 15m`.
    Colour means cause and nothing else: blue = market, orange = this asset. Candles are neutral (hollow up,
    filled down) and there is no red; red pushes people toward expecting further falls. Classic up/down colours
    are one click away for people who want them.
-2. **Moves.** The swings a trader would draw by hand, found automatically, with size and duration. The reversal
-   threshold scales with the asset's own typical bar range, so one rule works for BTC on 1m and DOGE on 1D.
-   The running leg is marked open (`…`).
+2. **Moves that follow zoom.** The swings a trader would draw by hand, found automatically, with size, duration
+   and cause. The minimum size is chosen from what is on screen (the smallest step on a 1.25× ladder that keeps at
+   most 7 moves visible), so zoomed in you read the small legs, zoomed out only the big ones, and the chart says
+   which size it used ("Moves ≥ 1.2% · follows zoom"). TradingView's ZigZag has one fixed percent that is wrong
+   at every other zoom level. The running leg is marked "so far".
 3. **Honest data.** Missing intervals are shaded and labelled ("7m no data") instead of bridged. The feed state
    is on the chart; after 10 s without a tick the last price turns grey and says how old it is.
 4. **Behaviour changes.** Auto-scaling makes every chart look equally dramatic, so people miss the moment an asset
@@ -122,11 +126,14 @@ six timeframes, EMA, Bollinger, RSI, last-price line with countdown, history pag
    Stored per asset in the browser only.
 6. **Pin.** Click any candle: the legend shows the change since then, split into market and alone, for wherever
    you hover. One click, no drawing tool, no cleanup.
-7. **`describe()`.** The same view as data: range, OHLC, the market/own split, beta and fit, moves with cause,
+7. **Replay.** Hide everything after a moment and step through it bar by bar, with the cause split and moves
+   recomputed as if it were live. Live ticks keep landing in the real series underneath, so leaving replay never
+   loses data (TradingView's bar replay pauses the live chart).
+8. **`describe()`.** The same view as data: range, OHLC, the market/own split, beta and fit, moves with cause,
    gaps, feed state. The demo's side panel is built only from this object, so an AI agent reading the chart gets
    exactly the numbers the person sees.
 
-**Left out on purpose:** drawing tools (big surface, low value in a 7-hour build), volume (Twelve Data's crypto
+**Left out on purpose:** drawing tools (a big surface to make reliable on touch; pin covers the most common use, measuring from a candle), volume (Twelve Data's crypto
 stream has none), log scale (next), WebGL (Canvas is fast enough at screen-bounded cost), price prediction or
 buy/sell signals (the chart explains what happened; it never says what to do).
 

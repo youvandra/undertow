@@ -217,6 +217,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(body)) }
 
 const server = http.createServer(async (req, res) => {
+  secure(res)
   const url = new URL(req.url, 'http://x'), q = url.searchParams
   try {
     if (url.pathname === '/healthz') return json(res, 200, { ok: true, feed: SIM ? 'sim' : 'twelvedata', upstream, last_tick_age_s: lastUpstreamTick ? Math.round((Date.now() - lastUpstreamTick) / 1000) : null })
@@ -246,7 +247,33 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
+// Security headers on every answer: scripts only from this site, no framing, no sniffing.
+const CSP = [
+  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src https://fonts.gstatic.com", "img-src 'self' data:", "connect-src 'self'",
+  "frame-ancestors 'none'", "base-uri 'none'", "object-src 'none'", "form-action 'none'"
+].join('; ')
+function secure(res) {
+  res.setHeader('content-security-policy', CSP)
+  res.setHeader('x-content-type-options', 'nosniff')
+  res.setHeader('x-frame-options', 'DENY')
+  res.setHeader('referrer-policy', 'no-referrer')
+}
+
+// Live connections per visitor: at most STREAMS_PER_VISITOR. Behind a proxy (TRUST_PROXY=1) the visitor is the
+// first X-Forwarded-For address; IPv6 visitors are keyed by their /64, since one device can hold many addresses.
+const STREAMS_PER_VISITOR = +(process.env.STREAMS_PER_VISITOR || 30)
+const streamsBy = new Map()
+function visitor(req) {
+  const ip = (process.env.TRUST_PROXY === '1' ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '') || req.socket.remoteAddress || '?'
+  return ip.includes(':') && !ip.startsWith('::ffff:') ? ip.split(':').slice(0, 4).join(':') + '::/64' : ip.replace(/^::ffff:/, '')
+}
+
 function stream(req, res, symbols, chaos) {
+  const who = visitor(req), open = streamsBy.get(who) ?? 0
+  if (open >= STREAMS_PER_VISITOR) return json(res, 429, { error: `too many live connections from one visitor (max ${STREAMS_PER_VISITOR})` })
+  streamsBy.set(who, open + 1)
+  req.on('close', () => { const n = (streamsBy.get(who) ?? 1) - 1; if (n > 0) streamsBy.set(who, n); else streamsBy.delete(who) })
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' })
   res.write(`retry: 1500\nevent: hello\ndata: ${JSON.stringify({ symbols, feed: SIM ? 'simulated' : 'twelvedata', chaos })}\n\n`)
   const write = t => res.write(`data: ${JSON.stringify(t)}\n\n`)

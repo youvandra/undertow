@@ -142,6 +142,14 @@ six timeframes, EMA, Bollinger, RSI, last-price line with countdown, history pag
 stream has none), log scale (next), WebGL (Canvas is fast enough at screen-bounded cost), price prediction or
 buy/sell signals (the chart explains what happened; it never says what to do).
 
+## Server hardening
+
+- Every answer carries a Content-Security-Policy (scripts from this site only, no inline scripts, no framing),
+  `nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`.
+- At most 30 live connections per visitor (`STREAMS_PER_VISITOR`). Behind a proxy, set `TRUST_PROXY=1` so the
+  visitor is the forwarded address; IPv6 visitors are counted per /64.
+- The API key stays on the server. History requests are capped (5,000 bars) and go through a credit budget.
+
 ## Running on a free Twelve Data key
 
 The demo server runs on a free key (8 credits a minute, WebSocket for trial symbols only). What that means here:

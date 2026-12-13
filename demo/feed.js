@@ -31,7 +31,7 @@ export class Market {
   stop() { clearTimeout(this.timer) }
 }
 
-export function connectFeed(chart, { symbol, market, chaos = false, onTick, onState } = {}) {
+export function connectFeed(chart, { symbol, market, chaos = false, onTick, onOther, onState } = {}) {
   let es = null, closed = false, everOpen = false, retry = 0
   const set = (s, note) => { chart.setStatus(s, note); onState?.(s) }
   const open = () => {
@@ -50,7 +50,7 @@ export function connectFeed(chart, { symbol, market, chaos = false, onTick, onSt
     es.onmessage = e => {
       const t = JSON.parse(e.data)
       if (t.symbol === symbol) onTick?.(t, chart.push(t))
-      else market?.push(t.symbol, t.price, t.t)
+      else { market?.push(t.symbol, t.price, t.t); onOther?.(t) }
     }
     es.onerror = () => {
       set('reconnecting', chaos ? 'chaos feed' : '')

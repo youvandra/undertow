@@ -3,109 +3,129 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Undertow: was it the market, or the coin?</title>
+<title>Undertow</title>
+<meta name="description" content="A live price chart coloured by cause. Blue is the whole market, orange is the asset alone.">
+<link rel="icon" href="/demo/mark.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap" rel="stylesheet">
 <style>
-  :root{--page:#ECF0EE;--chart:#FFFFFF;--panel:#F7FAF8;--ink:#0E1B17;--ink2:#40504A;--ink3:#5A6862;--line:#CFD8D3;--market:#2B76A6;--own:#D25A00;--neutral:#8A9791;--warn:#6B4A00;--warnbg:#FBEFCF;--hover:rgb(18 32 27/.06);--on:rgb(18 32 27/.1);color-scheme:light}
-  :root[data-theme=dark]{--page:#0B1311;--chart:#0E1715;--panel:#121C19;--ink:#E8EFEB;--ink2:#A2B1AA;--ink3:#7D8C85;--line:#24312D;--market:#4C9BCB;--own:#E8762D;--neutral:#6C7A74;--warn:#F3D58A;--warnbg:#33290F;--hover:rgb(232 239 235/.07);--on:rgb(232 239 235/.13);color-scheme:dark}
-  *{box-sizing:border-box}
-  html,body{margin:0;height:100%}
-  body{display:grid;grid-template:52px minmax(0,1fr)/minmax(0,1fr) 316px;gap:1px;background:var(--line);color:var(--ink);font:13px/1.45 'Instrument Sans',system-ui,sans-serif;font-variation-settings:'wdth' 95;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow:hidden}
-  button,select{font:inherit;color:inherit}
-  button{background:none;border:0;border-radius:6px;height:30px;padding:0 9px;cursor:pointer;white-space:nowrap;transition:background-color .1s}
-  button:hover{background:var(--hover)}button[aria-pressed=true]{background:var(--on);font-weight:600}
-  :focus-visible{outline:2px solid var(--market);outline-offset:1px}
-  nav{grid-column:1/-1;display:flex;align-items:center;gap:6px;background:var(--panel);padding:0 10px;min-width:0;overflow-x:auto;scrollbar-width:none}
-  .brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;letter-spacing:-.01em;margin-right:6px}
-  .brand svg{width:24px;height:24px;fill:none;stroke-width:3;stroke-linecap:round}
-  .seg{display:flex;border:1px solid var(--line);border-radius:8px;padding:2px;flex:none}.seg button{height:26px;padding:0 9px;border-radius:5px}
-  .vr{width:1px;height:22px;background:var(--line);flex:none;margin:0 4px}
-  .sp{flex:1}
-  main{display:grid;grid-template-rows:minmax(0,1fr) 34px;background:var(--chart);min-width:0;min-height:0}
-  #chart{min-height:0;min-width:0}
-  footer{display:flex;align-items:center;gap:16px;border-top:1px solid var(--line);padding:0 12px;color:var(--ink3);font-size:12px;white-space:nowrap;overflow:hidden}
-  aside{background:var(--panel);overflow-y:auto;min-height:0}
-  aside section{padding:14px 16px}aside section+section{border-top:1px solid var(--line)}
-  .who{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.who b{font-size:15px;font-weight:600}
-  .big{font-size:28px;font-weight:600;letter-spacing:-.025em;line-height:1.15;margin-top:6px}
-  .dim{color:var(--ink3)}.small{font-size:12px}
-  h2{font-size:13px;font-weight:600;margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:12px}h2 small{font-weight:400;color:var(--ink3);font-size:12px}
-  .verdict{font-size:18px;font-weight:600;letter-spacing:-.015em;line-height:1.25;margin:2px 0 12px}
-  .split{display:grid;grid-template-columns:96px 1fr 58px;gap:8px;align-items:center}.split>:nth-child(3n){text-align:right;font-weight:600}
-  .track{height:10px;position:relative}.track::before{content:"";position:absolute;left:50%;top:-4px;bottom:-4px;width:1px;background:var(--line)}
-  .track i{position:absolute;top:0;height:10px;border-radius:2px}.m{background:var(--market)}.o{background:var(--own)}.n{background:var(--neutral)}
-  .sw{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;vertical-align:1px}
-  .mv{display:grid;grid-template-columns:10px 66px 1fr auto;gap:8px;align-items:center;height:32px;border-radius:6px}.mv b{font-weight:600}.mv span:last-child{color:var(--ink3)}
-  .chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;border-radius:5px;padding:2px 8px;background:var(--hover);color:var(--ink2)}.chip.warn{background:var(--warnbg);color:var(--warn)}
-  .chip.live::before{content:"";width:6px;height:6px;border-radius:50%;background:#25805A}
-  dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0}dd{margin:0;text-align:right;color:var(--ink2)}
-  .fine{font-size:12px;color:var(--ink3);margin-top:10px}
-  pre{font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;background:var(--chart);border:1px solid var(--line);border-radius:8px;padding:10px;margin:0;max-height:300px;overflow:auto}
-  @media (max-width: 820px){
-    body{grid-template:auto minmax(380px,62vh) auto/1fr;overflow:auto;height:auto;min-height:100%}
-    nav{flex-wrap:wrap;padding:8px;gap:6px}.vr,.hide-m{display:none}
-    aside{overflow:visible}
-  }
+:root{--page:#ECF0EE;--chart:#FFFFFF;--panel:#F7FAF8;--ink:#0E1B17;--ink2:#40504A;--ink3:#5A6862;--line:#CFD8D3;--market:#2B76A6;--own:#D25A00;--neutral:#8A9791;--warn:#6B4A00;--warnbg:#FBEFCF;--hover:rgb(18 32 27/.06);--on:rgb(18 32 27/.1);color-scheme:light}
+:root[data-theme=dark]{--page:#0B1311;--chart:#0E1715;--panel:#121C19;--ink:#E8EFEB;--ink2:#A2B1AA;--ink3:#7D8C85;--line:#24312D;--market:#4C9BCB;--own:#E8762D;--neutral:#6C7A74;--warn:#F3D58A;--warnbg:#33290F;--hover:rgb(232 239 235/.07);--on:rgb(232 239 235/.13);color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{display:grid;grid-template:48px minmax(0,1fr)/minmax(0,1fr) 304px 48px;gap:1px;background:var(--line);color:var(--ink);font-family:'Instrument Sans',system-ui,sans-serif;font-size:13px;line-height:1.45;font-variation-settings:'wdth' 95;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+body.closed{grid-template-columns:minmax(0,1fr) 0 48px}
+h2,p{margin:0}
+button{font:inherit;font-variation-settings:inherit;color:inherit;background:none;border:0;border-radius:6px;height:32px;padding:0 9px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:background-color .08s}
+button:hover{background:var(--hover)}button[aria-pressed=true],button[aria-expanded=true]{background:var(--on)}
+:focus-visible{outline:2px solid var(--market);outline-offset:1px}
+svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}.ic{width:20px;height:20px;stroke-width:1.5;flex:none}
+.logo{border-radius:50%;flex:none;display:block}
+#nav{grid-column:1/-1;display:flex;align-items:center;background:var(--panel);padding-right:8px;min-width:0;gap:2px}
+#brand{width:52px;height:48px;border-radius:0;padding:0}#brand svg{width:26px;height:26px;stroke-width:3.4}
+#sym{height:34px;border-radius:17px;background:var(--hover);padding:0 12px 0 6px;margin-left:2px;font-weight:600;font-size:14px;gap:8px}#sym:hover{background:var(--on)}
+.vr{width:1px;height:22px;background:var(--line);margin:0 5px;flex:none}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;padding:2px;margin:0 2px}.seg button{height:26px;padding:0 9px;border-radius:5px}.seg button[aria-pressed=true]{font-weight:600}
+.sp{flex:1}
+.menu{position:fixed;z-index:20;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:6px;box-shadow:0 10px 30px rgb(0 0 0/.16);min-width:220px}
+.menu h3{font-size:12px;font-weight:400;color:var(--ink3);padding:6px 10px 3px;margin:0}
+.item{display:flex;justify-content:flex-start;width:100%;height:36px;padding:0 10px;gap:10px}.item small{margin-left:auto;color:var(--ink3);font-size:12px;padding-left:16px}.item[aria-pressed=true]{background:var(--on)}
+.key{display:inline-block;width:12px;height:3px;border-radius:2px}
+main{display:grid;grid-template-rows:minmax(0,1fr) 38px;min-width:0;background:var(--chart)}
+#stage{position:relative;min-height:0;min-width:0}#chart{position:absolute;inset:0}
+#replay{position:absolute;bottom:44px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:4px 6px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 6px 22px rgb(0 0 0/.12);z-index:2}#replay span{padding:0 8px;color:var(--ink2)}
+#foot{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:0 6px;gap:10px;color:var(--ink2);min-width:0}#foot>div{display:flex;align-items:center;gap:1px}#foot button{height:28px;padding:0 8px;font-size:12.5px}#foot button[aria-pressed=true]{color:var(--ink);font-weight:600}
+#rail{background:var(--panel);display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0}#rail button{width:38px;height:38px;padding:0}
+#side{background:var(--panel);overflow-y:auto;min-width:0;scrollbar-width:thin}.closed #side{visibility:hidden}
+#side section{padding:12px 16px}#side section+section{border-top:1px solid var(--line)}
+#side h3{font-size:13px;font-weight:600;margin:0 0 8px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}#side h3 small{font-size:12px;font-weight:400;color:var(--ink3)}
+.who{display:flex;align-items:center;gap:8px;font-size:15px}.big{font-size:28px;font-weight:600;letter-spacing:-.025em;line-height:1.2;margin-top:8px}.chg{font-size:14px;font-weight:500}.fine{font-size:12px;color:var(--ink3);margin-top:10px}
+.chip{font-size:11.5px;border-radius:5px;padding:1px 7px;background:var(--hover);color:var(--ink2);margin-left:auto}.chip.warn{background:var(--warnbg);color:var(--warn)}.chip.live::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#25805A;margin:0 5px 1px 0}
+.lead{margin-top:2px;font-size:18px;font-weight:600;letter-spacing:-.015em;line-height:1.25}
+.split{margin-top:14px;display:grid;grid-template-columns:90px 1fr 56px;gap:7px 8px;align-items:center}.split>:nth-child(3n){text-align:right;font-weight:600}
+.track{height:12px;position:relative}.track::before{content:"";position:absolute;left:50%;top:-4px;bottom:-4px;width:1px;background:var(--line)}.track i{position:absolute;top:0;height:12px;border-radius:2px;background:var(--neutral)}.track i.m{background:var(--market)}.track i.o{background:var(--own)}
+.sw{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:var(--neutral)}.sw.m{background:var(--market)}.sw.o{background:var(--own)}
+.mv{display:grid;grid-template-columns:10px 62px 1fr auto;gap:8px;align-items:center;width:100%;min-height:34px}.mv b{font-weight:600}.mv span:last-child{color:var(--ink2)}
+.cp{display:grid;grid-template-columns:64px 1fr auto;gap:8px;align-items:baseline;padding:5px 0}.cp span:last-child{color:var(--ink3);font-size:12px}
+.wl{display:grid;grid-template-columns:20px minmax(0,1fr) auto 62px;gap:8px;align-items:center;width:calc(100% + 20px);margin:0 -10px;padding:0 10px;height:38px;text-align:right;justify-content:stretch}.wl .nm{text-align:left;font-weight:600}.wl[aria-current=true]{background:var(--on)}
+dl{display:grid;grid-template-columns:1fr auto;gap:7px 16px;margin:0}dd{margin:0;text-align:right;color:var(--ink2)}
+pre{font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;background:var(--chart);border:1px solid var(--line);border-radius:8px;padding:10px;margin:0;max-height:60vh;overflow:auto}
+[hidden]{display:none!important}
+@media (max-width:820px){
+  html,body{overflow:auto}
+  body{grid-template:auto minmax(420px,64vh) auto/1fr;height:auto;min-height:100%}
+  #nav{flex-wrap:wrap;padding:6px;row-gap:6px}.vr,.wide{display:none}
+  #rail{display:none}#side{overflow:visible}
+}
 </style>
 </head>
 <body>
-<nav>
-  <div class="brand" aria-label="Undertow">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15c3-4 6-4 9 0s6 4 9 0" stroke="var(--market)"/><path d="M3 9c3-4 6-4 9 0" stroke="var(--own)"/></svg>
-    undertow
-  </div>
-  <div class="seg" id="syms" role="group" aria-label="Asset"></div>
-  <div class="seg" id="tfs" role="group" aria-label="Timeframe"></div>
+<header id="nav">
+  <button id="brand" aria-label="Undertow" title="Undertow"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M2.5 19c4-5 7.5-5 11.5 0s7.5 5 11.5 0" stroke="var(--market)"/><path d="M4 12c5 0 7-1 11-4s6-4 9-4" stroke="var(--own)"/></svg></button>
+  <button id="sym" aria-haspopup="menu" aria-expanded="false" title="Change asset"></button>
+  <div class="seg" id="tfs" role="group" aria-label="Candle size"></div>
   <div class="vr"></div>
-  <div class="seg" id="studies" role="group" aria-label="Layers">
-    <button data-s="market" aria-pressed="true" title="Blue: where price would be on the market alone. Orange: the asset alone">Market</button>
-    <button data-s="moves" aria-pressed="true" title="Swings found automatically, with who made them">Moves</button>
-    <button data-s="changes" aria-pressed="true" title="Where the asset started moving differently: calmer or wilder">Changes</button>
-    <button data-s="ema" aria-pressed="false">EMA 20</button>
-    <button data-s="bbands" aria-pressed="false">Bands</button>
-    <button data-s="rsi" aria-pressed="false">RSI</button>
-  </div>
+  <button id="ind" aria-haspopup="menu" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 8-9"/></svg><span class="wide">Indicators</span></button>
+  <button id="rep" aria-pressed="false" title="Replay bar by bar"><svg class="ic" viewBox="0 0 24 24"><path d="M11 6L5 12l6 6M19 6l-6 6 6 6"/></svg><span class="wide">Replay</span></button>
   <div class="sp"></div>
-  <button id="colors" aria-pressed="false" title="Classic up/down candle colours">Classic colours</button>
-  <button id="theme" aria-pressed="false">Dark</button>
-  <button id="chaos" aria-pressed="false" title="The server duplicates, reorders and drops ticks, and disconnects every 30–50 s">Chaos feed</button>
-</nav>
+  <div class="seg" role="group" aria-label="Candle colours"><button id="cCause" aria-pressed="true" title="Blue: market. Orange: this asset alone">Cause</button><button id="cDir" aria-pressed="false" title="Classic up/down colours">Direction</button></div>
+  <button id="chaos" aria-pressed="false" title="Server duplicates, reorders and drops ticks, and disconnects every 30–50 s"><span>Chaos feed</span></button>
+  <button id="theme" aria-label="Dark theme" title="Dark theme"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg></button>
+</header>
 <main>
-  <div id="chart"></div>
-  <footer><span>drag to pan · scroll or pinch to zoom · drag the price scale to stretch · click a candle to pin · double-click for live</span><span id="counts" class="hide-m"></span></footer>
+  <div id="stage">
+    <div id="chart"></div>
+    <div id="replay" role="toolbar" aria-label="Replay" hidden>
+      <button id="rBack" title="Start again from the middle of the screen">Restart here</button>
+      <button id="rStep" title="Next candle">Next</button>
+      <button id="rPlay">Play</button>
+      <span id="rWhen"></span>
+      <button id="rStop">Back to live</button>
+    </div>
+  </div>
+  <footer id="foot"><div id="ranges" role="group" aria-label="Time shown"></div><div id="right"><span id="clock"></span></div></footer>
 </main>
-<aside>
-  <section>
-    <div class="who"><b id="sym">–</b><span id="feed" class="chip">connecting</span></div>
-    <div class="big" id="price">–</div>
-    <div class="dim" id="range">–</div>
-  </section>
-  <section>
-    <h2><span id="sinceTitle">On screen</span><small id="sinceDur"></small></h2>
-    <p class="verdict" id="verdict">–</p>
-    <div class="split" id="split"></div>
-    <p class="fine" id="model"></p>
-  </section>
-  <section>
-    <h2>Moves on screen <small id="mvn"></small></h2>
-    <div id="moves"></div>
-  </section>
-  <section>
-    <h2>Behaviour changes <small>calmer or wilder</small></h2>
-    <div id="changes"></div>
-  </section>
-  <section>
-    <h2>Data <small>what the chart received</small></h2>
-    <dl id="data"></dl>
-  </section>
-  <section>
-    <h2>Agent view <small><code>chart.describe()</code></small></h2>
-    <pre id="agent"></pre>
-    <p class="fine">The panel above is built only from this object. An AI agent reading the chart gets the same numbers.</p>
-  </section>
+<aside id="side" aria-label="Details">
+  <div data-panel="story">
+    <section>
+      <div class="who"><img class="logo" id="slogo" width="22" height="22" alt=""><b id="sname">–</b><span id="feed" class="chip">connecting</span></div>
+      <div class="big" id="price">–</div>
+      <div class="chg" id="chg">–</div>
+    </section>
+    <section>
+      <h3><span id="sinceTitle">Across the screen</span><small id="sinceDur"></small></h3>
+      <p class="lead" id="verdict">–</p>
+      <div class="split" id="split"></div>
+      <p class="fine" id="model"></p>
+    </section>
+    <section>
+      <h3>Moves on screen <small id="mvsize"></small></h3>
+      <div id="moves"></div>
+    </section>
+    <section>
+      <h3>Behaviour changes <small>calmer or wilder</small></h3>
+      <div id="changes"></div>
+    </section>
+  </div>
+  <div data-panel="watch" hidden>
+    <section><h3>Assets <small>click to open</small></h3><div id="watch"></div></section>
+  </div>
+  <div data-panel="data" hidden>
+    <section><h3>Data <small>what the chart received</small></h3><dl id="data"></dl>
+    <p class="fine">Duplicates, late ticks and holes are handled by the library's update rules. Gaps that could not be filled stay visible on the chart.</p></section>
+  </div>
+  <div data-panel="agent" hidden>
+    <section><h3>Agent view <small>chart.describe()</small></h3><pre id="agent"></pre>
+    <p class="fine">The story panel is built only from this object. An AI agent reading the chart gets the same numbers the person sees.</p></section>
+  </div>
 </aside>
+<nav id="rail" aria-label="Panels">
+  <button data-p="story" aria-pressed="true" title="The story: market or the coin"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg></button>
+  <button data-p="watch" aria-pressed="false" title="Assets"><svg class="ic" viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg></button>
+  <button data-p="data" aria-pressed="false" title="Data quality"><svg class="ic" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg></button>
+  <button data-p="agent" aria-pressed="false" title="Agent view"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg></button>
+</nav>
 <script type="module" src="/demo/app.js"></script>
 </body>
 </html>

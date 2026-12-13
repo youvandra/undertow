@@ -111,9 +111,12 @@ six timeframes, EMA, Bollinger, RSI, last-price line with countdown, history pag
    The running leg is marked open (`…`).
 3. **Honest data.** Missing intervals are shaded and labelled ("7m no data") instead of bridged. The feed state
    is on the chart; after 10 s without a tick the last price turns grey and says how old it is.
-4. **Pin.** Click any candle: the legend shows the change since then, split into market and alone, for wherever
+4. **Since you last looked.** Come back to an asset and the cause split starts where you left (a "you were here"
+   marker), so the first thing you read is what changed while you were away, and whether it was the market.
+   Stored per asset in the browser only.
+5. **Pin.** Click any candle: the legend shows the change since then, split into market and alone, for wherever
    you hover. One click, no drawing tool, no cleanup.
-5. **`describe()`.** The same view as data: range, OHLC, the market/own split, beta and fit, moves with cause,
+6. **`describe()`.** The same view as data: range, OHLC, the market/own split, beta and fit, moves with cause,
    gaps, feed state. The demo's side panel is built only from this object, so an AI agent reading the chart gets
    exactly the numbers the person sees.
 

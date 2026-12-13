@@ -16,7 +16,12 @@ const state = {
 const counts = { ticks: 0, duplicate: 0, late: 0, insert: 0, invalid: 0 }
 let chart = null, feed = null, market = null
 
+const remember = () => { if (chart && !chart.destroyed) localStorage.setItem(`undertow.seen.${state.symbol}`, String(Math.floor(Date.now() / 1000))) }
+addEventListener('pagehide', remember)
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') remember() })
+
 async function mount() {
+  remember()
   feed?.close(); market?.stop(); chart?.destroy() // switching asset rebuilds from zero: destroy() runs every time
   for (const k in counts) counts[k] = 0
   const others = ALL.filter(s => s !== state.symbol)
@@ -37,6 +42,9 @@ async function mount() {
     const [bars] = await Promise.all([fetchBars(state.symbol, state.timeframe, null, 1000), market.load(state.timeframe, null, 1000)])
     chart.setHistory(bars)
   } catch (e) { chart.setStatus('offline', e.message) }
+  // "since you last looked": remembered per asset in this browser only
+  const seen = +localStorage.getItem(`undertow.seen.${state.symbol}`) || null
+  if (seen && Date.now() / 1000 - seen > 120) chart.setSeen(seen)
   feed = connectFeed(chart, { symbol: state.symbol, market, chaos: state.chaos, onTick: (_, r) => { counts.ticks++; if (r in counts) counts[r]++ } })
   sync(); render()
 }
@@ -62,7 +70,7 @@ function render() {
   $('price').textContent = fmtP(d.close)
   $('range').textContent = `${pct(d.changePct)} on screen · ${when(d.from)} → ${when(d.to)}`
   const s = d.since
-  $('sinceTitle').textContent = s.pinned ? `Since your pin, ${when(s.t)}` : 'Across the screen'
+  $('sinceTitle').textContent = s.kind === 'pin' ? `Since your pin, ${when(s.t)}` : s.kind === 'seen' ? `Since you last looked, ${when(s.t)}` : 'Across the screen'
   $('sinceDur').textContent = dur(d.to - s.t)
   if (s.market == null) {
     $('verdict').textContent = 'Not enough market data for this range yet.'

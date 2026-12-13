@@ -11,6 +11,8 @@ export type FeedState = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'offli
 export interface Studies { ema?: number | 0; bbands?: boolean; rsi?: boolean; moves?: boolean; gaps?: boolean }
 
 export interface ChartOptions {
+  symbol?: string
+  colors?: 'cause' | 'direction'
   timeframe?: Timeframe
   studies?: Studies
   theme?: Partial<Record<string, string>>
@@ -22,7 +24,9 @@ export interface ViewDescription {
   timeframe: Timeframe; from: number; to: number; bars: number
   open: number; close: number; high: number; low: number; changePct: number
   gaps: { from: number; to: number; missing: number }[]
-  moves: { from: number; to: number; pct: number; open: boolean }[]
+  since: { t: number; kind: 'pin' | 'seen' | 'edge'; pinned: boolean; total: number; market: number | null; own: number | null; cause: 'market' | 'own' | 'both' | null }
+  market: { beta: number | null; fit: number | null; samples: number; definition: string }
+  moves: { from: number; to: number; pct: number; market: number | null; own: number | null; cause: 'market' | 'own' | 'both' | null; open: boolean }[]
   rsi?: number | null; ema?: number | null; feed: FeedState
 }
 
@@ -32,6 +36,10 @@ export interface Chart {
   push(tick: Tick): TickResult
   setTimeframe(tf: Timeframe): Promise<void>
   setStudies(s: Studies): Chart
+  setReference(bars: Bar[]): Chart
+  setSeen(t: number | null): Chart
+  setColors(mode: 'cause' | 'direction'): Chart
+  setTheme(theme: Partial<Record<string, string>>): Chart
   setStatus(state: FeedState, note?: string): Chart
   resize(width?: number, height?: number): void
   goLive(): void

@@ -33,7 +33,7 @@ let upstream = 'connecting', lastUpstreamTick = 0
 function publish(symbol, price, t) {
   lastPrice.set(symbol, { price, t }); lastUpstreamTick = Date.now()
   sim1m.get(symbol)?.applyTick(price, t)
-  for (const s of subscribers) if (s.symbol === symbol) s.send({ symbol, price, t })
+  for (const s of subscribers) if (s.symbols.has(symbol)) s.send({ symbol, price, t })
 }
 
 // ---------- real feed: one Twelve Data WebSocket with heartbeat and backoff
@@ -62,24 +62,35 @@ function connectTwelveData(attempt = 0) {
 // ---------- simulated feed (clearly labelled as such in /api/symbols and the UI)
 const sim1m = new Map()
 function startSim() {
+  // A common market factor plus each coin's own noise, so "market vs alone" has something real to find.
+  // SOL gets one rally of its own 2 hours ago; DOGE one own drop yesterday. Everything else follows the market.
   upstream = 'live'
   const start = { 'BTC/USD': 101000, 'ETH/USD': 3900, 'SOL/USD': 210, 'XRP/USD': 2.3, 'DOGE/USD': 0.41 }
+  const betas = { 'BTC/USD': 0.9, 'ETH/USD': 1.15, 'SOL/USD': 1.4, 'XRP/USD': 1.05, 'DOGE/USD': 1.5 }
+  const shock = t => { const x = Math.sin(t * 12.9898 + 78.233) * 43758.5453; return (x - Math.floor(x)) - 0.5 } // same for every coin at t
   const now = Math.floor(Date.now() / 1000)
+  const own = (sym, t) => sym === 'SOL/USD' && t > now - 2.5 * 3600 && t < now - 1.8 * 3600 ? 0.0011
+    : sym === 'DOGE/USD' && t > now - 26 * 3600 && t < now - 24 * 3600 ? -0.0009 : 0
+  const prices = new Map()
   for (const sym of SYMBOLS) {
     const s = new Series(60); sim1m.set(sym, s)
     let p = start[sym] ?? 100, seed = [...sym].reduce((a, c) => a + c.charCodeAt(0), 0)
-    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, beta = betas[sym] ?? 1
     const hist = []
     for (let t = now - 60 * 60 * 24 * 14; t < now; t += 60) { // two weeks of 1min bars
-      const o = p, vol = 0.0012 * (1.4 + Math.sin(t / 7200))
-      p *= 1 + (rnd() - 0.5) * vol * 2 + Math.sin(t / 50000) * 0.0002
+      const o = p, vol = 0.0011 * (1.4 + Math.sin(t / 7200))
+      p *= 1 + beta * shock(t) * vol * 2 + (rnd() - 0.5) * vol * 1.1 + own(sym, t) + Math.sin(t / 50000) * 0.00015
       // a 7-minute outage 3 hours ago, like real feeds have: the chart must show it, not bridge it
       if (t > now - 3 * 3600 && t <= now - 3 * 3600 + 420) continue
       hist.push({ t, o, h: Math.max(o, p) * (1 + rnd() * vol / 2), l: Math.min(o, p) * (1 - rnd() * vol / 2), c: p })
     }
     s.setHistory(hist)
-    setInterval(() => { p *= 1 + (Math.random() - 0.5) * 0.0008; publish(sym, +p.toPrecision(8), Date.now() / 1000) }, 1000)
+    prices.set(sym, { p, beta })
   }
+  setInterval(() => {
+    const t = Date.now() / 1000, m = (Math.random() - 0.5) * 0.0007
+    for (const [sym, x] of prices) { x.p *= 1 + x.beta * m + (Math.random() - 0.5) * 0.0004; publish(sym, +x.p.toPrecision(8), t) }
+  }, 1000)
 }
 
 // ---------- history: Twelve Data /time_series, cached, within a credit budget
@@ -142,7 +153,11 @@ const server = http.createServer(async (req, res) => {
       const limit = Math.min(5000, Math.max(1, +(q.get('limit') || 500))), before = q.get('before') ? +q.get('before') : null
       return json(res, 200, { symbol, timeframe: tf, bars: await history(symbol, tf, before, limit) })
     }
-    if (url.pathname === '/api/stream') return stream(req, res, q.get('symbol') || SYMBOLS[0], q.get('chaos') === '1')
+    if (url.pathname === '/api/stream') {
+      const list = (q.get('symbols') || q.get('symbol') || SYMBOLS[0]).split(',').filter(s => SYMBOLS.includes(s))
+      if (!list.length) return json(res, 404, { error: `unknown symbols; use any of ${SYMBOLS.join(', ')}` })
+      return stream(req, res, list, q.get('chaos') === '1')
+    }
     // static files: the demo at /, the library itself under /lib
     let path = url.pathname === '/' ? '/demo/index.html' : url.pathname
     path = normalize(path).replace(/^(\.\.[/\\])+/, '')
@@ -156,14 +171,14 @@ const server = http.createServer(async (req, res) => {
   }
 })
 
-function stream(req, res, symbol, chaos) {
+function stream(req, res, symbols, chaos) {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' })
-  res.write(`retry: 1500\nevent: hello\ndata: ${JSON.stringify({ symbol, feed: SIM ? 'simulated' : 'twelvedata', chaos })}\n\n`)
+  res.write(`retry: 1500\nevent: hello\ndata: ${JSON.stringify({ symbols, feed: SIM ? 'simulated' : 'twelvedata', chaos })}\n\n`)
   const write = t => res.write(`data: ${JSON.stringify(t)}\n\n`)
   const timers = new Set()
   let blackoutUntil = 0
   const sub = {
-    symbol, chaos,
+    symbols: new Set(symbols), chaos,
     send(t) {
       if (!chaos) return write(t)
       if (Date.now() < blackoutUntil) return // missing interval

@@ -96,3 +96,27 @@ test('the model builds a scene and describes the view without a DOM', () => {
   m.merge([bar(-60, 100), bar(-120, 100)]) // older page arrives
   assert.equal(m.describe().from, visibleBefore) // the view did not jump
 })
+
+import { marketIndex, align, sensitivity, split, causeOf } from '../lib/core/cause.js'
+
+test('market index is the median return of the other assets', () => {
+  const a = [{ t: 0, c: 100 }, { t: 60, c: 101 }], b = [{ t: 0, c: 10 }, { t: 60, c: 10.2 }], c = [{ t: 0, c: 1 }, { t: 60, c: 1.5 }]
+  const idx = marketIndex([a, b, c])
+  assert.ok(Math.abs(idx[1].c / idx[0].c - 1.02) < 1e-12) // median of +1%, +2%, +50%
+})
+
+test('a move that only follows the market is called market; an extra jump is called own', () => {
+  const ref = [], close = []
+  let r = 100, p = 50
+  for (let i = 0; i < 300; i++) { const m = Math.sin(i * 1.7) * 0.004; r *= 1 + m; p *= 1 + 1.5 * m; ref.push(r); close.push(p) }
+  const s = sensitivity(close, ref)
+  assert.ok(Math.abs(s.beta - 1.5) < 0.2 && s.fit > 0.95)
+  assert.equal(split(close, ref, s.beta, 100, 200).cause, 'market')
+  const jumped = close.map((v, i) => i >= 150 ? v * 1.05 : v)
+  assert.equal(split(jumped, ref, s.beta, 100, 200).cause, 'own')
+  assert.equal(causeOf(1, 1), 'both')
+})
+
+test('reference is aligned by time and forward-filled across its own gaps', () => {
+  assert.deepEqual(align([{ t: 0 }, { t: 60 }, { t: 120 }], [{ t: 0, c: 1 }, { t: 120, c: 3 }]), [1, 1, 3])
+})

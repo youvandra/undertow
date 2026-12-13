@@ -1,6 +1,7 @@
 # Undertow
 
-A lean charting library written from scratch for the Twelve Data hackathon (full-stack track, 13 Dec 2026).
+**Was it the market, or the coin?** A lean charting library written from scratch for the Twelve Data hackathon
+(full-stack track, 13 Dec 2026). Every chart colours direction; this one shows cause.
 No charting dependency, no framework, no build step, **zero npm dependencies** (library, demo and server).
 
 ```bash
@@ -38,6 +39,7 @@ Types for TypeScript hosts: [`lib/index.d.ts`](lib/index.d.ts).
 lib/core/series.js   data: the only owner of bars, with explicit update rules     no DOM
 lib/core/scales.js   coordinate math: index time scale, price scale, ticks        no DOM
 lib/core/studies.js  EMA, SMA, Bollinger, RSI (Wilder), move detection            no DOM
+lib/core/cause.js    market index, beta/fit, market-vs-own split                  no DOM
 lib/core/model.js    chart state + scene builder -> a display list               no DOM
 lib/render/canvas.js draws a display list; knows nothing about bars or scales
 lib/chart.js         the only DOM file: canvases, input, frame loop, public API
@@ -94,18 +96,30 @@ moments. Where they hit friction:
 So the focused core set is: candles, pan/zoom (wheel, drag, pinch, keyboard), crosshair with OHLC + study values,
 six timeframes, EMA, Bollinger, RSI, last-price line with countdown, history paging. Then, beyond standard tools:
 
-1. **Honest data.** Missing intervals are shaded and labelled ("7m no data") instead of bridged. The feed state is
-   drawn on the chart; after 10 s without a tick the last price turns grey and says how old it is.
-2. **Moves.** The chart finds the swings a trader would draw by hand and labels each with size and duration
-   (`+1.28% · 15m`). The reversal threshold scales with the asset's own typical bar range, so one rule works for
-   BTC on 1m and DOGE on 1D without a magic percent. The running leg is marked open (`…`).
-3. **Pin.** Click any candle: the legend shows change since it, elapsed time and bar count for wherever you hover.
-   One click, no tool, no cleanup.
-4. **`describe()`.** The same view as data: range, OHLC, change, gaps, moves, indicator values, feed state. For
-   tests, and for AI agents that should read exactly what the person sees.
+1. **Market or the coin itself.** The question people ask after every big candle ("is it just BTC dragging
+   everything?") has no answer on TradingView without opening a second chart and doing the maths. Here:
+   - the market is the **median** bar return of the other assets (one wild coin cannot be "the market");
+   - beta weights recent bars more and is pulled toward 1 when history is short; `fit` says how much it explains;
+   - a **blue line** shows where price would be if it had only followed the market, from the left edge or from
+     your pin; the **orange gap** between it and the candles is the coin alone;
+   - every move gets a label with who made it: `+5.45% · 1h 15m · SOL alone`.
+   Colour means cause and nothing else: blue = market, orange = this asset. Candles are neutral (hollow up,
+   filled down) and there is no red; red pushes people toward expecting further falls. Classic up/down colours
+   are one click away for people who want them.
+2. **Moves.** The swings a trader would draw by hand, found automatically, with size and duration. The reversal
+   threshold scales with the asset's own typical bar range, so one rule works for BTC on 1m and DOGE on 1D.
+   The running leg is marked open (`…`).
+3. **Honest data.** Missing intervals are shaded and labelled ("7m no data") instead of bridged. The feed state
+   is on the chart; after 10 s without a tick the last price turns grey and says how old it is.
+4. **Pin.** Click any candle: the legend shows the change since then, split into market and alone, for wherever
+   you hover. One click, no drawing tool, no cleanup.
+5. **`describe()`.** The same view as data: range, OHLC, the market/own split, beta and fit, moves with cause,
+   gaps, feed state. The demo's side panel is built only from this object, so an AI agent reading the chart gets
+   exactly the numbers the person sees.
 
 **Left out on purpose:** drawing tools (big surface, low value in a 7-hour build), volume (Twelve Data's crypto
-stream has none), log scale and compare mode (next), WebGL (Canvas is fast enough at screen-bounded cost).
+stream has none), log scale (next), WebGL (Canvas is fast enough at screen-bounded cost), price prediction or
+buy/sell signals (the chart explains what happened; it never says what to do).
 
 ## Data hygiene
 
@@ -119,9 +133,3 @@ holds one upstream WebSocket and fans prices out over Server-Sent Events.
 The demo's **Chaos feed** button makes the server duplicate 10% of ticks, delay 10% by 2.5 s (out of order),
 sometimes black out for a while, and drop the connection every 30–50 s. The footer counts what the chart did with
 them.
-
-## How this was built
-
-Written in this repository during the event window, with Claude Code. Before the event we wrote notes and a
-product spec, and built a practice project (`undertow-prep`, a separate private repo). This repository does not copy
-code from it: it starts from an empty folder, and the git history shows the order things were written in.
